@@ -222,6 +222,19 @@ export const CaseStudies: CollectionConfig = {
       "Belongs to a Client. Hub clients can have many; a Direct client usually has one.",
   },
   access: { read: () => true },
+  defaultPopulate: {
+    title: true,
+    adminTitle: true,
+    slug: true,
+    client: true,
+    hero: {
+      layout: true,
+      image: true,
+      left: true,
+      right: true,
+      heading: true,
+    },
+  },
   hooks: {
     beforeValidate: [ensureSlug, computeCaseStudyAdminTitle, uniqueSlugPerClient],
     beforeChange: [preserveHiddenMedia],

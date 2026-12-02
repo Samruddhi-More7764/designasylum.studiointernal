@@ -8,9 +8,14 @@ import { CaseStudyViewAllClients } from "@/components/clients/10-CaseStudyViewAl
 import { ClientHubStartProject } from "@/components/clients/06-ClientHubStartProject";
 import { Footer } from "@/components/sections/15-Footer";
 import { getCaseStudyPage, getFooter } from "@/cms/content";
+import { getCaseStudyStaticParams } from "@/cms/staticParams";
 import { buildMetadata } from "@/cms/seo";
 
-export const revalidate = 120;
+export const revalidate = 3600;
+
+export async function generateStaticParams() {
+  return getCaseStudyStaticParams();
+}
 
 type Props = { params: Promise<{ slug: string; study: string }> };
 

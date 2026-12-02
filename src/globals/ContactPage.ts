@@ -8,14 +8,10 @@ const image: Field = {
   filterOptions: { mimeType: { contains: "image/" } },
 };
 
-/**
- * Kept so the contact tables stay in the database.
- * The public page is not edited here.
- */
 export const ContactPage: GlobalConfig = {
   slug: "contact-page",
   label: "Contact",
-  admin: { hidden: true },
+  admin: { hidden: false },
   access: { read: () => true },
   fields: [
     {

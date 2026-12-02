@@ -7,10 +7,15 @@ import { RelatedBlogs } from "@/components/branding-agency/RelatedBlogs";
 import { ArticleAuthor, ArticleTopics, BlogArticle } from "@/components/blog/BlogArticle";
 import { getBlogPostBySlug } from "@/cms/blogArticle";
 import { getFooter } from "@/cms/content";
+import { getCollectionStaticParams } from "@/cms/staticParams";
 import { buildMetadata } from "@/cms/seo";
 import { SplitHeading } from "@/components/ui/SectionHeading";
 
-export const revalidate = 120;
+export const revalidate = 3600;
+
+export async function generateStaticParams() {
+  return getCollectionStaticParams("blog-posts");
+}
 
 type PageProps = {
   params: Promise<{ slug: string }>;

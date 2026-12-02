@@ -7,57 +7,21 @@ import { FormSubmissionToast } from "@/components/ui/FormSubmissionToast";
 import { PillButton } from "@/components/ui/PillButton";
 import { SplitHeading } from "@/components/ui/SectionHeading";
 import { submitContactLead } from "@/lib/submitContactLead";
-
-const COMPANY_TYPE_OPTIONS = [
-  { label: "Startup", value: "startup" },
-  { label: "Enterprise", value: "enterprise" },
-  { label: "Agency", value: "agency" },
-];
+import {
+  COMPANY_TYPE_OPTIONS,
+  validateContactFields,
+  type ContactFieldErrors,
+} from "@/lib/formValidation";
 
 const inputClasses =
   "h-12 w-full rounded-lg bg-input-bg px-4 font-satoshi text-base font-normal text-black placeholder:text-black/50 outline-none";
 
 const errorClass = "font-satoshi text-[14px] leading-5 tracking-[-0.07px] text-[#cc1010]";
 
-type FieldErrors = Partial<{
-  fullName: string;
-  workEmail: string;
-  mobileNumber: string;
-  companyType: string;
-}>;
-
-function validName(value: string) {
-  const name = value.trim();
-  return name.length >= 2;
-}
-
-function validEmail(value: string) {
-  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim());
-}
-
-function validMobile(value: string) {
-  const digits = value.replace(/\D/g, "");
-  return digits.length >= 4 && digits.length <= 15;
-}
+type FieldErrors = ContactFieldErrors;
 
 function fieldErrors(data: FormData): FieldErrors {
-  const errors: FieldErrors = {};
-  const name = String(data.get("fullName") ?? "");
-  if (!name.trim()) errors.fullName = "Please enter your full name";
-  else if (!validName(name)) errors.fullName = "Please enter a valid name";
-
-  const email = String(data.get("workEmail") ?? "");
-  if (!email.trim()) errors.workEmail = "Please enter your email address";
-  else if (!validEmail(email)) errors.workEmail = "Please enter a valid email address";
-
-  const mobile = String(data.get("mobileNumber") ?? "");
-  if (!mobile.trim()) errors.mobileNumber = "Please enter your mobile number";
-  else if (!validMobile(mobile)) errors.mobileNumber = "Please enter a valid mobile number";
-
-  if (!String(data.get("companyType") ?? "").trim()) {
-    errors.companyType = "Please select your company type";
-  }
-  return errors;
+  return validateContactFields(data, { requireMessage: false });
 }
 
 function controlClass(invalid: boolean) {

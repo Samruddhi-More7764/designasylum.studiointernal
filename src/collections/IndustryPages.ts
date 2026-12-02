@@ -50,6 +50,10 @@ export const IndustryPages: CollectionConfig = {
     description: "Industry blueprint pages accessible at /industries/[slug].",
   },
   access: { read: () => true },
+  defaultPopulate: {
+    title: true,
+    slug: true,
+  },
   hooks: {
     beforeValidate: [ensureSlug, autofillBlueprintFields],
   },

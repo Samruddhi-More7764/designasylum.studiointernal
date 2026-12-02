@@ -6,10 +6,15 @@ import { Footer } from "@/components/sections/15-Footer";
 import { Breadcrumbs } from "@/components/branding-agency/Breadcrumbs";
 import { CtaHoverLabel, ctaArrowClass } from "@/components/ui/CtaHoverLabel";
 import { getFooter } from "@/cms/content";
-import { getOpenRole } from "@/cms/openRolesPage";
+import { getOpenRole, getOpenRolesPage } from "@/cms/openRolesPage";
 import { buildMetadata } from "@/cms/seo";
 
-export const revalidate = 120;
+export const revalidate = 3600;
+
+export async function generateStaticParams() {
+  const page = await getOpenRolesPage();
+  return page.roles.map((role) => ({ slug: role.slug }));
+}
 
 type PageProps = {
   params: Promise<{ slug: string }>;

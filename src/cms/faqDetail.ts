@@ -3,8 +3,6 @@ import { getPayloadClient } from "@/cms/getPayload";
 import { faqDetails, type FaqDetail } from "@/data/faqDetailPage";
 import { faqEntries } from "@/data/faqPage";
 
-const designedCrumb = "Sevenloop Brand Website Redesign";
-
 export type FaqDetailContent = FaqDetail & {
   breadcrumbCurrent: string;
   metaTitle?: string | null;
@@ -13,6 +11,11 @@ export type FaqDetailContent = FaqDetail & {
   noIndex?: boolean | null;
 };
 
+function defaultBreadcrumb(slug: string, question?: string): string {
+  if (slug === "defense-tech") return "Defense-Tech Branding";
+  return question?.trim() || "FAQ Detail";
+}
+
 function text(value: string | null | undefined, fallback: string) {
   const trimmed = value?.trim();
   return trimmed || fallback;
@@ -20,7 +23,9 @@ function text(value: string | null | undefined, fallback: string) {
 
 function fallbackDetailFromFaq(cleanSlug: string): FaqDetailContent | null {
   const designed = faqDetails[cleanSlug];
-  if (designed) return { ...designed, breadcrumbCurrent: designedCrumb };
+  if (designed) {
+    return { ...designed, breadcrumbCurrent: defaultBreadcrumb(cleanSlug, designed.question) };
+  }
 
   const matched = faqEntries.find((e) => e.id === cleanSlug || e.detailSlug === cleanSlug);
   if (!matched) return null;
@@ -108,7 +113,7 @@ export const getFaqDetail = cache(async (slug: string): Promise<FaqDetailContent
         question,
         lead: text(doc.lead, designed?.lead || ""),
         sections: sections.length ? sections : designed?.sections || [],
-        breadcrumbCurrent: text(doc.breadcrumbCurrent, designedCrumb),
+        breadcrumbCurrent: text(doc.breadcrumbCurrent, defaultBreadcrumb(cleanSlug, question)),
       };
     }
 
@@ -149,7 +154,10 @@ export const getFaqDetail = cache(async (slug: string): Promise<FaqDetailContent
       question: text(doc.question, base.question),
       lead: text(doc.lead, base.lead),
       sections: sections.length ? sections : base.sections,
-      breadcrumbCurrent: text(doc.breadcrumbCurrent, designedCrumb),
+      breadcrumbCurrent: text(
+        doc.breadcrumbCurrent,
+        defaultBreadcrumb(cleanSlug, text(doc.question, base.question)),
+      ),
     };
   } catch (error) {
     console.warn("[cms] faq detail fallback", error);

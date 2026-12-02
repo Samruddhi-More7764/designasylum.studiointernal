@@ -56,19 +56,9 @@ export function ClientHubHero({
           {heading || name}
         </h1>
 
-        {subheading ? (
+        {subheading?.trim() && (
           <p className="max-w-[842px] px-1 text-center font-satoshi text-[11px] font-normal leading-[140%] tracking-[-0.5px] text-black uppercase sm:text-[13px] sm:leading-[120%] lg:text-[14px]">
-            {subheading}
-          </p>
-        ) : (
-          <p className="max-w-[842px] px-1 text-center font-satoshi text-[11px] font-normal leading-[140%] tracking-[-0.5px] text-black uppercase sm:text-[13px] sm:leading-[120%] lg:text-[14px]">
-            <span>
-              Design Agency for Manufacturing Firms – Branding, Website,&nbsp;
-            </span>
-            <span>Design Agency for Startups,&nbsp;</span>
-            <span>Design Agency for Technology Businesses,&nbsp;</span>
-            <span>Aviation Design Agency,&nbsp;</span>
-            <span>Chemical Industry – Design Strategy Consultants</span>
+            {subheading.trim()}
           </p>
         )}
       </div>

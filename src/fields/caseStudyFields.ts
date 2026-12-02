@@ -60,7 +60,7 @@ function mediaUpload(when: MediaLayout): UploadField {
   };
 }
 
-function mediaAlt(_when?: MediaLayout): TextField {
+function mediaAlt(): TextField {
   return {
     name: "alt",
     type: "text",
@@ -79,7 +79,7 @@ function sideGroup(name: "left" | "right", label: string): Field {
     admin: {
       condition: (_data, siblingData) => siblingData?.layout === "split",
     },
-    fields: [mediaUpload("split"), mediaAlt("split")],
+    fields: [mediaUpload("split"), mediaAlt()],
   };
 }
 
@@ -108,7 +108,7 @@ const heroMediaFields: Field[] = [
     admin: {
       condition: (_data, siblingData) => siblingData?.layout !== "split",
     },
-    fields: [mediaUpload("full"), mediaAlt("full")],
+    fields: [mediaUpload("full"), mediaAlt()],
   },
   sideGroup("left", "Column 1"),
   sideGroup("right", "Column 2"),
@@ -129,7 +129,7 @@ const galleryMediaFields: Field[] = [
     },
   },
   {
-    ...mediaAlt("full"),
+    ...mediaAlt(),
     admin: {
       condition: (_data, siblingData) => siblingData?.layout !== "split",
     },

@@ -1,4 +1,3 @@
-import type { Metadata } from "next";
 import { NavBar } from "@/components/layout/NavBar";
 import { Footer } from "@/components/sections/15-Footer";
 import { LogoMarquee } from "@/components/sections/02-LogoMarquee";
@@ -8,34 +7,18 @@ import { ResourceCta } from "@/components/branding-agency/ResourceCta";
 import { ClientBrandingSection } from "@/components/branding-agency/ClientBrandingSection";
 import { BrandingExperts } from "@/components/branding-agency/BrandingExperts";
 import { RelatedBlogs } from "@/components/branding-agency/RelatedBlogs";
-import { IndustryPager } from "@/components/branding-agency/IndustryPager";
 import { FAQ } from "@/components/sections/14-FAQ";
 import { SplitHeading } from "@/components/ui/SectionHeading";
-import { getFooter } from "@/cms/content";
-import { getIndustryPageBySlug } from "@/cms/industryPages";
-import {
-  manufacturingBreadcrumbs,
-  RIGHT_TO_WIN_ID,
-} from "@/data/manufacturingIndustryPage";
+import type { BrandingStrategyContent } from "@/cms/brandingStrategy";
+import type { FooterContent } from "@/cms/content";
 
-export const revalidate = 120;
-
-export const metadata: Metadata = {
-  title: "Design Agency for Manufacturing Firms",
-  description:
-    "A design agency for manufacturing firms builds branding and websites that highlight industrial expertise, driving online visibility and client engagement.",
-};
-
-export default async function ManufacturingIndustryPage() {
-  const [page, footer] = await Promise.all([
-    getIndustryPageBySlug("manufacturing"),
-    getFooter(),
-  ]);
-
-  if (!page) {
-    return null;
-  }
-
+export function BlueprintPageView({
+  page,
+  footer,
+}: {
+  page: BrandingStrategyContent;
+  footer: FooterContent;
+}) {
   return (
     <>
       <NavBar />
@@ -43,29 +26,26 @@ export default async function ManufacturingIndustryPage() {
         <ServiceResourceHero
           title={page.heroTitle}
           intro={page.heroIntro}
-          crumbs={manufacturingBreadcrumbs}
           current={page.breadcrumbCurrent}
           imageSrc={page.heroImage}
-          showActions={false}
         />
-        {(page.lead || page.preface?.length > 0 || page.sections?.length > 0) && (
+        {(page.lead || page.sections?.length > 0) && (
           <BrandingAgencyArticle
             lead={page.lead}
-            preface={page.preface}
             sections={page.sections}
-            toc={[
-              ...page.sections.map((section) => ({
-                id: section.id,
-                label: section.tocLabel,
-              })),
-              { id: RIGHT_TO_WIN_ID, label: "Design your right to win" },
-            ]}
+            toc={page.sections.map((section) => ({
+              id: section.id,
+              label: section.tocLabel,
+            }))}
           />
         )}
-        {page.logos && (page.logos.row1?.length > 0 || page.logos.row2?.length > 0) && (
-          <LogoMarquee placement="service" logos={page.logos} />
+        {(page.logoRow1?.length > 0 || page.logoRow2?.length > 0) && (
+          <LogoMarquee
+            placement="service"
+            logos={{ row1: page.logoRow1, row2: page.logoRow2 }}
+          />
         )}
-        <ResourceCta id={RIGHT_TO_WIN_ID} buttonHref="/contact" />
+        <ResourceCta />
         {page.projects?.length > 0 && (
           <ClientBrandingSection
             headingBefore={page.clientsBefore}
@@ -91,14 +71,11 @@ export default async function ManufacturingIndustryPage() {
         {page.relatedBlogs?.length > 0 && (
           <RelatedBlogs
             heading={
-              <>
-                <SplitHeading before={page.relatedBefore} accent={page.relatedAccent} />
-              </>
+              <SplitHeading before={page.relatedBefore} accent={page.relatedAccent} />
             }
             posts={page.relatedBlogs}
           />
         )}
-        <IndustryPager />
       </main>
       <Footer columns={footer.columns} aiLinks={footer.aiLinks} />
     </>

@@ -127,6 +127,23 @@ export const syncClientPlacementsAfterChange: CollectionAfterChangeHook = async 
     }
   }
 
+  let fallbackMediaId: number | null | undefined;
+  const getFallbackMediaId = async () => {
+    if (fallbackMediaId !== undefined) return fallbackMediaId;
+    try {
+      const anyMedia = await req.payload.find({
+        collection: "media",
+        limit: 1,
+        depth: 0,
+        req,
+      });
+      fallbackMediaId = anyMedia.docs[0]?.id ?? null;
+    } catch {
+      fallbackMediaId = null;
+    }
+    return fallbackMediaId;
+  };
+
   // Execute sync operations sequentially inside the same transaction
   // 1. Featured Projects Sync
   try {
@@ -141,18 +158,7 @@ export const syncClientPlacementsAfterChange: CollectionAfterChangeHook = async 
     const fpDoc = existingFP.docs[0];
 
     if (fpConfig?.enabled) {
-      let imgId = extractId(fpConfig.image) || defaultHeroImageId;
-      if (!imgId) {
-        try {
-          const anyMedia = await req.payload.find({
-            collection: "media",
-            limit: 1,
-            depth: 0,
-            req,
-          });
-          if (anyMedia.docs[0]) imgId = anyMedia.docs[0].id;
-        } catch {}
-      }
+      const imgId = extractId(fpConfig.image) || defaultHeroImageId || (await getFallbackMediaId());
 
       const data: Record<string, unknown> = {
         name: clientName,
@@ -211,18 +217,7 @@ export const syncClientPlacementsAfterChange: CollectionAfterChangeHook = async 
     const piDoc = existingPI.docs[0];
 
     if (piConfig?.enabled) {
-      let imgId = extractId(piConfig.image) || defaultHeroImageId;
-      if (!imgId) {
-        try {
-          const anyMedia = await req.payload.find({
-            collection: "media",
-            limit: 1,
-            depth: 0,
-            req,
-          });
-          if (anyMedia.docs[0]) imgId = anyMedia.docs[0].id;
-        } catch {}
-      }
+      const imgId = extractId(piConfig.image) || defaultHeroImageId || (await getFallbackMediaId());
 
       const data: Record<string, unknown> = {
         name: clientName,
@@ -388,6 +383,7 @@ export const syncClientPlacementsAfterChange: CollectionAfterChangeHook = async 
     const globalClients = (await req.payload.findGlobal({
       slug: "clients-index",
       depth: 0,
+      req,
     })) as { cards?: Array<Record<string, unknown>> };
 
     let currentCards = Array.isArray(globalClients?.cards)
@@ -444,6 +440,7 @@ export const syncClientPlacementsAfterChange: CollectionAfterChangeHook = async 
           slug: "clients-index",
           data: { cards: currentCards },
           context: { skipSync: true, skipRevalidation: true },
+          req,
         });
       }
     } else {
@@ -453,6 +450,7 @@ export const syncClientPlacementsAfterChange: CollectionAfterChangeHook = async 
           slug: "clients-index",
           data: { cards: filtered },
           context: { skipSync: true, skipRevalidation: true },
+          req,
         });
       }
     }
@@ -469,6 +467,7 @@ export const syncClientPlacementsAfterChange: CollectionAfterChangeHook = async 
     const globalWork = (await req.payload.findGlobal({
       slug: "work-page",
       depth: 0,
+      req,
     })) as { projects?: Array<Record<string, unknown>> };
 
     let currentProjects = Array.isArray(globalWork?.projects)
@@ -526,6 +525,7 @@ export const syncClientPlacementsAfterChange: CollectionAfterChangeHook = async 
           slug: "work-page",
           data: { projects: currentProjects },
           context: { skipSync: true, skipRevalidation: true },
+          req,
         });
       }
     } else {
@@ -535,6 +535,7 @@ export const syncClientPlacementsAfterChange: CollectionAfterChangeHook = async 
           slug: "work-page",
           data: { projects: filtered },
           context: { skipSync: true, skipRevalidation: true },
+          req,
         });
       }
     }
@@ -632,6 +633,7 @@ export const syncClientPlacementsAfterDelete: CollectionAfterDeleteHook = async 
     const globalClients = (await req.payload.findGlobal({
       slug: "clients-index",
       depth: 0,
+      req,
     })) as { cards?: Array<Record<string, unknown>> };
     const currentCards = Array.isArray(globalClients?.cards) ? globalClients.cards : [];
     const filtered = currentCards.filter((card) => extractId(card.client) !== clientId);
@@ -640,6 +642,7 @@ export const syncClientPlacementsAfterDelete: CollectionAfterDeleteHook = async 
         slug: "clients-index",
         data: { cards: filtered },
         context: { skipSync: true, skipRevalidation: true },
+        req,
       });
     }
   } catch {}
@@ -649,6 +652,7 @@ export const syncClientPlacementsAfterDelete: CollectionAfterDeleteHook = async 
     const globalWork = (await req.payload.findGlobal({
       slug: "work-page",
       depth: 0,
+      req,
     })) as { projects?: Array<Record<string, unknown>> };
     const currentProjects = Array.isArray(globalWork?.projects) ? globalWork.projects : [];
     const filtered = currentProjects.filter((proj) => extractId(proj.client) !== clientId);
@@ -657,6 +661,7 @@ export const syncClientPlacementsAfterDelete: CollectionAfterDeleteHook = async 
         slug: "work-page",
         data: { projects: filtered },
         context: { skipSync: true, skipRevalidation: true },
+        req,
       });
     }
   } catch {}

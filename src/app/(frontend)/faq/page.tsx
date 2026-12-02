@@ -6,7 +6,7 @@ import { getFaqPage } from "@/cms/faqPage";
 import { getFooter } from "@/cms/content";
 import { buildMetadata } from "@/cms/seo";
 
-export const revalidate = 120;
+export const revalidate = 3600;
 
 export async function generateMetadata(): Promise<Metadata> {
   const page = await getFaqPage();

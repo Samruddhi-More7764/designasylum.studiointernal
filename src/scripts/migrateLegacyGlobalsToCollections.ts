@@ -10,7 +10,7 @@ async function migrate() {
     await client.query("BEGIN;");
 
     // 1. Get or ensure service_pages for 'brand-systems'
-    let servicePageRes = await client.query(
+    const servicePageRes = await client.query(
       `SELECT id FROM service_pages WHERE slug = 'brand-systems' LIMIT 1;`
     );
     let servicePageId: number;
@@ -203,7 +203,7 @@ async function migrate() {
     // =========================================================================
     // 2. INDUSTRY PAGES: 'manufacturing'
     // =========================================================================
-    let industryPageRes = await client.query(
+    const industryPageRes = await client.query(
       `SELECT id FROM industry_pages WHERE slug = 'manufacturing' LIMIT 1;`
     );
     let industryPageId: number;

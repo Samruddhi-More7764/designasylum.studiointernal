@@ -15,7 +15,7 @@ import { BookStrategyCta } from "@/components/sections/BookStrategyCta";
 import { Footer } from "@/components/sections/15-Footer";
 import { getFaqItems, getFooter } from "@/cms/content";
 
-export const revalidate = 120;
+export const revalidate = 3600;
 
 // Code-split below-the-fold interactive components to optimize initial JS bundle size
 const VideoEmbed = dynamic(

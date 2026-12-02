@@ -1,12 +1,10 @@
 import { GoogleTagManager as NextGoogleTagManager } from "@next/third-parties/google";
 
-const gtmId =
-  process.env.NEXT_PUBLIC_GTM_ID?.trim() || "GTM-TP3F8PRP";
+const gtmId = process.env.NEXT_PUBLIC_GTM_ID?.trim() || "";
 
 /**
  * GTM bootstrap (dataLayer + gtm.js). Next.js injects this after hydration.
- * Falls back to Prashant's container so production works even if the env
- * var was not set at build time.
+ * Renders only when `NEXT_PUBLIC_GTM_ID` is explicitly configured.
  */
 export function GoogleTagManager() {
   if (!gtmId) return null;

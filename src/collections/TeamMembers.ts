@@ -54,6 +54,14 @@ export const TeamMembers: CollectionConfig = {
     description: "Full profile pages (/team/[slug]) for studio members (Leadership and Team).",
   },
   access: { read: () => true },
+  defaultPopulate: {
+    name: true,
+    slug: true,
+    role: true,
+    isLeadership: true,
+    photoOne: true,
+    photoTwo: true,
+  },
   hooks: {
     beforeValidate: [ensureSlug],
   },

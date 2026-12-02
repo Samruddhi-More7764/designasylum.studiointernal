@@ -99,6 +99,15 @@ function withGlobalRevalidation(global: GlobalConfig): GlobalConfig {
   };
 }
 
+function resolvePayloadSecret(): string {
+  const secret = process.env.PAYLOAD_SECRET?.trim();
+  if (secret) return secret;
+  if (process.env.NODE_ENV === "production" && process.env.NEXT_PHASE !== "phase-production-build") {
+    throw new Error("PAYLOAD_SECRET environment variable must be set in production.");
+  }
+  return "dev-only-change-me-32-chars-min!!";
+}
+
 export default buildConfig({
   onInit: async (payload) => {
     await ensureSchema(payload);
@@ -153,15 +162,17 @@ export default buildConfig({
     ClientsGridGlobal,
   ].map(withGlobalRevalidation),
   editor: lexicalEditor(),
-  secret: process.env.PAYLOAD_SECRET || "dev-only-change-me-32-chars-min!!",
+  secret: resolvePayloadSecret(),
   typescript: {
     outputFile: path.resolve(dirname, "payload-types.ts"),
   },
   db: postgresAdapter({
     pool: {
       connectionString: postgresConnectionString(),
-      connectionTimeoutMillis: 30000,
-      idleTimeoutMillis: 30000,
+      max: process.env.VERCEL ? 5 : 10,
+      connectionTimeoutMillis: 15000,
+      idleTimeoutMillis: 20000,
+      allowExitOnIdle: Boolean(process.env.VERCEL),
     },
     // First Neon / local boot can push schema. Set PAYLOAD_PUSH=false once
     // you switch to `npm run migrate`. Never push on Vercel: a push locks

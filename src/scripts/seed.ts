@@ -7,7 +7,7 @@ import config from "@payload-config";
 import { featuredProjects } from "../data/projects";
 import { portfolioItems } from "../data/portfolio";
 import { painPoints } from "../data/painPoints";
-import { clientLogos, marqueeRow1, marqueeRow2 } from "../data/clients";
+import { clientLogos } from "../data/clients";
 import { caseStudies } from "../data/caseStudies";
 import { testimonials } from "../data/testimonials";
 import { faqItems } from "../data/faq";
@@ -19,7 +19,6 @@ import {
   brandingProjects,
   breadcrumbCurrent,
   clientBrandingTabs,
-  introduction,
   relatedBlogs,
   relatedBlogsHeading,
   serviceFaqItems,
@@ -48,7 +47,6 @@ import { faqEntries } from "../data/faqPage";
 import {
   ahmedabadBreadcrumbCurrent,
   ahmedabadCallout,
-  ahmedabadCta,
   ahmedabadFaqItems,
   ahmedabadHero,
   ahmedabadLead,
@@ -69,7 +67,11 @@ import {
   sevenloopSections,
   sevenloopTopics,
 } from "../data/sevenloopArticle";
+import { mapBlogBlock } from "../cms/prefillPages";
+import type { BlogPost } from "../payload-types";
 import { dropLegacyImageColumns } from "./drop-legacy-image-columns";
+
+type CmsBlogBlock = NonNullable<NonNullable<BlogPost["sections"]>[number]["blocks"]>[number];
 
 type CollectionSlug =
   | "featured-projects"
@@ -478,24 +480,24 @@ async function seed() {
 
   // Seed FAQ Details collection
   const existingFaqs = await payload.find({
-    collection: "faq-details" as any,
+    collection: "faq-details",
     limit: 100,
     depth: 0,
     overrideAccess: true,
   });
   const existingFaqSlugs = new Set(
-    existingFaqs.docs.map((doc: any) => String(doc.slug || "").trim().toLowerCase()),
+    existingFaqs.docs.map((doc) => String(doc.slug || "").trim().toLowerCase()),
   );
 
   const defense = faqDetails["defense-tech"];
   if (defense && !existingFaqSlugs.has("defense-tech")) {
     await payload.create({
-      collection: "faq-details" as any,
+      collection: "faq-details",
       data: {
         slug: "defense-tech",
         question: defense.question,
         lead: defense.lead,
-        breadcrumbCurrent: "Sevenloop Brand Website Redesign",
+        breadcrumbCurrent: "Defense-Tech Branding",
         sections: defense.sections.map((s) => ({
           anchor: s.id,
           title: s.title,
@@ -512,7 +514,7 @@ async function seed() {
     if (!slug || existingFaqSlugs.has(slug)) continue;
 
     await payload.create({
-      collection: "faq-details" as any,
+      collection: "faq-details",
       data: {
         slug,
         question: item.question,
@@ -547,7 +549,7 @@ async function seed() {
 
   // Seed Location Pages collection
   const existingLocations = await payload.find({
-    collection: "location-pages" as any,
+    collection: "location-pages",
     where: { slug: { equals: "ahmedabad" } },
     limit: 1,
     depth: 0,
@@ -556,7 +558,7 @@ async function seed() {
 
   if (existingLocations.docs.length === 0) {
     await payload.create({
-      collection: "location-pages" as any,
+      collection: "location-pages",
       data: {
         title: "Ahmedabad",
         slug: "ahmedabad",
@@ -593,12 +595,6 @@ async function seed() {
           })),
           pointers: (s.pointers ?? []).map((p) => ({ text: p.text })),
         })),
-        ctaHeadingBefore: "Ready to ",
-        ctaHeadingAccent: "transform",
-        ctaHeadingAfter: " your Ahmedabad brand?",
-        ctaBody: ahmedabadCta.body,
-        ctaButtonLabel: ahmedabadCta.button,
-        ctaButtonHref: ahmedabadCta.href,
         faqs: ahmedabadFaqItems.map((f) => ({
           question: f.question,
           answer: f.answer || undefined,
@@ -619,7 +615,7 @@ async function seed() {
 
   // Seed Blog Posts collection
   const existingBlog = await payload.find({
-    collection: "blog-posts" as any,
+    collection: "blog-posts",
     where: { slug: { equals: "sevenloop-brand-website-redesign" } },
     limit: 1,
     depth: 0,
@@ -627,51 +623,10 @@ async function seed() {
   });
 
   if (existingBlog.docs.length === 0) {
-    const mapBlock = (b: any) => {
-      switch (b.kind) {
-        case "paragraphs":
-          return {
-            blockType: "paragraphs",
-            items: b.items.map((text: string) => ({ text })),
-          };
-        case "rich":
-          return {
-            blockType: "rich",
-            parts: b.parts.map((p: any) =>
-              typeof p === "string"
-                ? { text: p, strong: false }
-                : { text: p.strong, strong: true },
-            ),
-          };
-        case "subhead":
-          return { blockType: "subhead", title: b.title, body: b.body };
-        case "arrows":
-          return { blockType: "arrows", items: b.items };
-        case "rows":
-          return { blockType: "rows", items: b.items };
-        case "image":
-          return { blockType: "image", src: b.src, alt: b.alt };
-        case "gallery":
-          return {
-            blockType: "gallery",
-            alt: b.alt,
-            images: b.srcs.map((src: string) => ({ src })),
-          };
-        case "quote":
-          return { blockType: "quote", quote: b.quote, name: b.name, role: b.role };
-        case "note":
-          return { blockType: "note", kicker: b.kicker, body: b.body };
-        case "links":
-          return { blockType: "links", kicker: b.kicker, items: b.items };
-        default:
-          return null;
-      }
-    };
-
     await payload.create({
-      collection: "blog-posts" as any,
+      collection: "blog-posts",
       data: {
-        title: "Top 10 Branding Agencies in Bangalore (2026 Shortlist)",
+        title: "Sevenloop Rebrand & Webflow Site: A 5-Month Case Study",
         slug: "sevenloop-brand-website-redesign",
         date: "Sept 28, 2026",
         readTime: "10 min read",
@@ -694,7 +649,7 @@ async function seed() {
           headingBefore: s.before,
           headingAccent: s.accent,
           headingAfter: s.after,
-          blocks: s.blocks.map(mapBlock).filter(Boolean),
+          blocks: s.blocks.map(mapBlogBlock).filter((b): b is CmsBlogBlock => b !== null),
         })),
         faqs: sevenloopFaqItems.map((f) => ({
           question: f.question,
@@ -704,7 +659,6 @@ async function seed() {
         authorRole: "Lead Designer | Content Strategist",
         authorBio:
           "Articulate with a clear thought process, she excels in content writing, driving design in B2B SaaS and B2C websites.",
-        authorHref: "",
         topicsBefore: "Solutions ",
         topicsAccent: "we ",
         topicsAfter: "offer",
@@ -724,7 +678,7 @@ async function seed() {
 
   // Seed Industry Pages collection
   const existingIndustry = await payload.find({
-    collection: "industry-pages" as any,
+    collection: "industry-pages",
     where: { slug: { equals: "manufacturing" } },
     limit: 1,
     depth: 0,
@@ -733,7 +687,7 @@ async function seed() {
 
   if (existingIndustry.docs.length === 0) {
     await payload.create({
-      collection: "industry-pages" as any,
+      collection: "industry-pages",
       data: {
         title: "Manufacturing",
         slug: "manufacturing",
@@ -793,7 +747,7 @@ async function seed() {
 
   // Seed Service Pages collection
   const existingService = await payload.find({
-    collection: "service-pages" as any,
+    collection: "service-pages",
     where: { slug: { equals: "brand-systems" } },
     limit: 1,
     depth: 0,
@@ -802,7 +756,7 @@ async function seed() {
 
   if (existingService.docs.length === 0) {
     await payload.create({
-      collection: "service-pages" as any,
+      collection: "service-pages",
       data: {
         title: "Brand Systems",
         slug: "brand-systems",

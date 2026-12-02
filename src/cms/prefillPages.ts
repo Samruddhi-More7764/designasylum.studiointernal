@@ -1,13 +1,14 @@
 import { createHash } from "node:crypto";
 import type { Payload } from "payload";
 
+import { readFingerprint, writeFingerprint, type QueryClient } from "@/cms/kvFingerprint";
+import type { BlogPost } from "@/payload-types";
 import { pageEntries } from "./pageEntries";
 import { faqDetails } from "../data/faqDetailPage";
 import { faqEntries } from "../data/faqPage";
 import {
   ahmedabadBreadcrumbCurrent,
   ahmedabadCallout,
-  ahmedabadCta,
   ahmedabadFaqItems,
   ahmedabadHero,
   ahmedabadLead,
@@ -38,17 +39,16 @@ import {
   sevenloopLead,
   sevenloopSections,
   sevenloopTopics,
+  type ArticleBlock,
 } from "../data/sevenloopArticle";
 
 const FINGERPRINT_KEY = "cms-page-entries";
+const COLLECTIONS_FINGERPRINT_KEY = "cms-collections-prefill";
+const COLLECTIONS_FINGERPRINT = createHash("sha256")
+  .update("v1:faq-details|location-pages:ahmedabad|blog-posts:sevenloop-brand-website-redesign|industry-pages:manufacturing|service-pages:brand-systems")
+  .digest("hex");
 
-type QueryClient = {
-  query: <T extends Record<string, unknown> = Record<string, unknown>>(
-    text: string,
-    values?: readonly unknown[],
-  ) => Promise<{ rows: T[]; rowCount: number | null }>;
-  release: () => void;
-};
+type CmsBlogBlock = NonNullable<NonNullable<BlogPost["sections"]>[number]["blocks"]>[number];
 
 /**
  * Writes the public page copy into a CMS global only when that global has
@@ -70,17 +70,17 @@ export async function prefillPageEntries(payload: Payload): Promise<void> {
   }
 }
 
-function mapBlogBlock(block: any) {
+export function mapBlogBlock(block: ArticleBlock): CmsBlogBlock | null {
   switch (block.kind) {
     case "paragraphs":
       return {
         blockType: "paragraphs",
-        items: block.items.map((text: string) => ({ text })),
+        items: block.items.map((text) => ({ text })),
       };
     case "rich":
       return {
         blockType: "rich",
-        parts: block.parts.map((p: any) =>
+        parts: block.parts.map((p) =>
           typeof p === "string"
             ? { text: p, strong: false }
             : { text: p.strong, strong: true },
@@ -95,7 +95,7 @@ function mapBlogBlock(block: any) {
     case "arrows":
       return {
         blockType: "arrows",
-        items: block.items.map((item: any) => ({
+        items: block.items.map((item) => ({
           lead: item.lead,
           rest: item.rest,
         })),
@@ -103,7 +103,7 @@ function mapBlogBlock(block: any) {
     case "rows":
       return {
         blockType: "rows",
-        items: block.items.map((item: any) => ({
+        items: block.items.map((item) => ({
           label: item.label,
           value: item.value,
         })),
@@ -118,7 +118,7 @@ function mapBlogBlock(block: any) {
       return {
         blockType: "gallery",
         alt: block.alt,
-        images: block.srcs.map((src: string) => ({ src })),
+        images: block.srcs.map((src) => ({ src })),
       };
     case "quote":
       return {
@@ -137,7 +137,7 @@ function mapBlogBlock(block: any) {
       return {
         blockType: "links",
         kicker: block.kicker,
-        items: block.items.map((item: any) => ({
+        items: block.items.map((item) => ({
           label: item.label,
           href: item.href,
         })),
@@ -156,9 +156,15 @@ async function prefillCollections(payload: Payload): Promise<void> {
     pool?: { connect: () => Promise<unknown> };
   };
   let lockClient: QueryClient | null = null;
+  let acquiredLock = false;
   if (db.pool) {
     try {
       lockClient = (await db.pool.connect()) as QueryClient;
+      if ((await readFingerprint(lockClient, COLLECTIONS_FINGERPRINT_KEY)) === COLLECTIONS_FINGERPRINT) {
+        collectionsPrefilled = true;
+        lockClient.release();
+        return;
+      }
       const { rows } = await lockClient.query<{ locked: boolean }>(
         "SELECT pg_try_advisory_lock(54829104) AS locked",
       );
@@ -166,6 +172,7 @@ async function prefillCollections(payload: Payload): Promise<void> {
         lockClient.release();
         return;
       }
+      acquiredLock = true;
     } catch {
       if (lockClient) {
         lockClient.release();
@@ -174,31 +181,32 @@ async function prefillCollections(payload: Payload): Promise<void> {
     }
   }
 
+  let allSucceeded = true;
   try {
     collectionsPrefilled = true;
 
     // 1. Prefill FAQ Details collection
     try {
       const existingFaqs = await payload.find({
-        collection: "faq-details" as any,
+        collection: "faq-details",
         limit: 100,
         depth: 0,
         overrideAccess: true,
       });
       const existingSlugs = new Set(
-        existingFaqs.docs.map((doc: any) => String(doc.slug || "").trim().toLowerCase()),
+        existingFaqs.docs.map((doc) => String(doc.slug || "").trim().toLowerCase()),
       );
 
       // Defense-tech detail
       const defense = faqDetails["defense-tech"];
       if (defense && !existingSlugs.has("defense-tech")) {
         await payload.create({
-          collection: "faq-details" as any,
+          collection: "faq-details",
           data: {
             slug: "defense-tech",
             question: defense.question,
             lead: defense.lead,
-            breadcrumbCurrent: "Sevenloop Brand Website Redesign",
+            breadcrumbCurrent: "Defense-Tech Branding",
             sections: defense.sections.map((s) => ({
               anchor: s.id,
               title: s.title,
@@ -217,7 +225,7 @@ async function prefillCollections(payload: Payload): Promise<void> {
         if (!slug || existingSlugs.has(slug)) continue;
 
         await payload.create({
-          collection: "faq-details" as any,
+          collection: "faq-details",
           data: {
             slug,
             question: item.question,
@@ -250,13 +258,14 @@ async function prefillCollections(payload: Payload): Promise<void> {
         existingSlugs.add(slug);
       }
     } catch (err) {
+      allSucceeded = false;
       payload.logger.warn({ err, msg: "Skipped prefilling faq-details collection." });
     }
 
     // 2. Prefill Location Pages collection
     try {
       const existingLocations = await payload.find({
-        collection: "location-pages" as any,
+        collection: "location-pages",
         where: { slug: { equals: "ahmedabad" } },
         limit: 1,
         depth: 0,
@@ -265,7 +274,7 @@ async function prefillCollections(payload: Payload): Promise<void> {
 
       if (existingLocations.docs.length === 0) {
         await payload.create({
-          collection: "location-pages" as any,
+          collection: "location-pages",
           data: {
             title: "Ahmedabad",
             slug: "ahmedabad",
@@ -302,12 +311,6 @@ async function prefillCollections(payload: Payload): Promise<void> {
               })),
               pointers: (s.pointers ?? []).map((p) => ({ text: p.text })),
             })),
-            ctaHeadingBefore: "Ready to ",
-            ctaHeadingAccent: "transform",
-            ctaHeadingAfter: " your Ahmedabad brand?",
-            ctaBody: ahmedabadCta.body,
-            ctaButtonLabel: ahmedabadCta.button,
-            ctaButtonHref: ahmedabadCta.href,
             faqs: ahmedabadFaqItems.map((f) => ({
               question: f.question,
               answer: f.answer || undefined,
@@ -327,13 +330,14 @@ async function prefillCollections(payload: Payload): Promise<void> {
         payload.logger.info({ msg: "Prefilled Location Page: Ahmedabad" });
       }
     } catch (err) {
+      allSucceeded = false;
       payload.logger.warn({ err, msg: "Skipped prefilling location-pages collection." });
     }
 
     // 3. Prefill Blog Posts collection
     try {
       const existingBlog = await payload.find({
-        collection: "blog-posts" as any,
+        collection: "blog-posts",
         where: { slug: { equals: "sevenloop-brand-website-redesign" } },
         limit: 1,
         depth: 0,
@@ -342,9 +346,9 @@ async function prefillCollections(payload: Payload): Promise<void> {
 
       if (existingBlog.docs.length === 0) {
         await payload.create({
-          collection: "blog-posts" as any,
+          collection: "blog-posts",
           data: {
-            title: "Top 10 Branding Agencies in Bangalore (2026 Shortlist)",
+            title: "Sevenloop Rebrand & Webflow Site: A 5-Month Case Study",
             slug: "sevenloop-brand-website-redesign",
             date: "Sept 28, 2026",
             readTime: "10 min read",
@@ -367,7 +371,7 @@ async function prefillCollections(payload: Payload): Promise<void> {
               headingBefore: s.before,
               headingAccent: s.accent,
               headingAfter: s.after,
-              blocks: s.blocks.map(mapBlogBlock).filter(Boolean),
+              blocks: s.blocks.map(mapBlogBlock).filter((b): b is CmsBlogBlock => b !== null),
             })),
             faqs: sevenloopFaqItems.map((f) => ({
               question: f.question,
@@ -377,7 +381,6 @@ async function prefillCollections(payload: Payload): Promise<void> {
             authorRole: "Lead Designer | Content Strategist",
             authorBio:
               "Articulate with a clear thought process, she excels in content writing, driving design in B2B SaaS and B2C websites.",
-            authorHref: "",
             topicsBefore: "Solutions ",
             topicsAccent: "we ",
             topicsAfter: "offer",
@@ -396,13 +399,14 @@ async function prefillCollections(payload: Payload): Promise<void> {
         payload.logger.info({ msg: "Prefilled Blog Post: sevenloop-brand-website-redesign" });
       }
     } catch (err) {
+      allSucceeded = false;
       payload.logger.warn({ err, msg: "Skipped prefilling blog-posts collection." });
     }
 
     // 4. Prefill Industry Pages collection
     try {
       const existingIndustry = await payload.find({
-        collection: "industry-pages" as any,
+        collection: "industry-pages",
         where: { slug: { equals: "manufacturing" } },
         limit: 1,
         depth: 0,
@@ -411,7 +415,7 @@ async function prefillCollections(payload: Payload): Promise<void> {
 
       if (existingIndustry.docs.length === 0) {
         await payload.create({
-          collection: "industry-pages" as any,
+          collection: "industry-pages",
           data: {
             title: "Manufacturing",
             slug: "manufacturing",
@@ -470,13 +474,14 @@ async function prefillCollections(payload: Payload): Promise<void> {
         payload.logger.info({ msg: "Prefilled Industry Page: manufacturing" });
       }
     } catch (err) {
+      allSucceeded = false;
       payload.logger.warn({ err, msg: "Skipped prefilling industry-pages collection." });
     }
 
     // 5. Prefill Service Pages collection
     try {
       const existingService = await payload.find({
-        collection: "service-pages" as any,
+        collection: "service-pages",
         where: { slug: { equals: "brand-systems" } },
         limit: 1,
         depth: 0,
@@ -485,7 +490,7 @@ async function prefillCollections(payload: Payload): Promise<void> {
 
       if (existingService.docs.length === 0) {
         await payload.create({
-          collection: "service-pages" as any,
+          collection: "service-pages",
           data: {
             title: "Brand Systems",
             slug: "brand-systems",
@@ -542,14 +547,22 @@ async function prefillCollections(payload: Payload): Promise<void> {
         payload.logger.info({ msg: "Prefilled Service Page: brand-systems" });
       }
     } catch (err) {
+      allSucceeded = false;
       payload.logger.warn({ err, msg: "Skipped prefilling service-pages collection." });
+    }
+    if (allSucceeded && lockClient) {
+      await writeFingerprint(lockClient, COLLECTIONS_FINGERPRINT_KEY, COLLECTIONS_FINGERPRINT).catch(
+        () => undefined,
+      );
     }
   } finally {
     if (lockClient) {
-      try {
-        await lockClient.query("SELECT pg_advisory_unlock(54829104)");
-      } catch {
-        // ignore unlock error
+      if (acquiredLock) {
+        try {
+          await lockClient.query("SELECT pg_advisory_unlock(54829104)");
+        } catch {
+          // ignore unlock error
+        }
       }
       lockClient.release();
     }
@@ -568,7 +581,7 @@ async function fillEmptyEntries(payload: Payload): Promise<void> {
 
   const client = (await db.pool.connect()) as QueryClient;
   try {
-    if ((await readFingerprint(client)) === fingerprint) return;
+    if ((await readFingerprint(client, FINGERPRINT_KEY)) === fingerprint) return;
   } finally {
     client.release();
   }
@@ -594,7 +607,7 @@ async function fillEmptyEntries(payload: Payload): Promise<void> {
 
   const writer = (await db.pool.connect()) as QueryClient;
   try {
-    await writeFingerprint(writer, fingerprint);
+    await writeFingerprint(writer, FINGERPRINT_KEY, fingerprint);
   } finally {
     writer.release();
   }
@@ -621,33 +634,4 @@ function isEmpty(value: unknown): boolean {
   if (typeof value === "string") return value.trim() === "";
   if (Array.isArray(value)) return value.length === 0;
   return false;
-}
-
-async function readFingerprint(client: QueryClient): Promise<string | null> {
-  const table = await client.query<{ exists: string | null }>(
-    `SELECT to_regclass('public.payload_kv') AS exists`,
-  );
-  if (!table.rows[0]?.exists) return null;
-  const { rows } = await client.query<{ data: { hash?: string } | null }>(
-    `SELECT data FROM payload_kv WHERE key = $1 LIMIT 1`,
-    [FINGERPRINT_KEY],
-  );
-  return rows[0]?.data?.hash ?? null;
-}
-
-async function writeFingerprint(client: QueryClient, fingerprint: string): Promise<void> {
-  const table = await client.query<{ exists: string | null }>(
-    `SELECT to_regclass('public.payload_kv') AS exists`,
-  );
-  if (!table.rows[0]?.exists) return;
-  const data = JSON.stringify({ hash: fingerprint });
-  const updated = await client.query(`UPDATE payload_kv SET data = $2::jsonb WHERE key = $1`, [
-    FINGERPRINT_KEY,
-    data,
-  ]);
-  if (updated.rowCount) return;
-  await client.query(`INSERT INTO payload_kv (key, data) VALUES ($1, $2::jsonb)`, [
-    FINGERPRINT_KEY,
-    data,
-  ]);
 }

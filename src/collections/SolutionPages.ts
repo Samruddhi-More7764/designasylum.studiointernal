@@ -50,6 +50,10 @@ export const SolutionPages: CollectionConfig = {
     description: "Solution blueprint pages accessible at /solutions/[slug].",
   },
   access: { read: () => true },
+  defaultPopulate: {
+    title: true,
+    slug: true,
+  },
   hooks: {
     beforeValidate: [ensureSlug, autofillBlueprintFields],
   },

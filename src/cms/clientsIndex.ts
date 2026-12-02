@@ -1,6 +1,12 @@
 import { cache } from "react";
+import { cmsCache } from "@/cms/cache";
+import { CMS_CACHE_TAGS } from "@/cms/revalidate";
 import { getPayloadClient } from "@/cms/getPayload";
-import { storedImage } from "@/cms/storedImage";
+import {
+  preloadClientCardData,
+  resolveClientCardMedia,
+  type ClientRelationInput,
+} from "@/cms/clientCardMedia";
 import { clientCards, clientsHeading } from "@/data/clientsIndexPage";
 
 export type ClientsIndexContent = {
@@ -24,219 +30,109 @@ function text(value: string | null | undefined, fallback: string) {
   return trimmed || fallback;
 }
 
+const GENERIC_CLIENT_IMAGE = "/assets/images/client-hub/case-study-hero.jpg";
+
 const fallback: ClientsIndexContent = {
   breadcrumbCurrent: "Clients",
   heading: clientsHeading,
   cards: clientCards.map((card) => ({ ...card })),
 };
 
-export const getClientsIndex = cache(async (): Promise<ClientsIndexContent> => {
-  const payload = await getPayloadClient();
-  if (!payload) return fallback;
+const fetchClientsIndex = cmsCache(
+  async (): Promise<ClientsIndexContent> => {
+    const payload = await getPayloadClient();
+    if (!payload) return fallback;
 
-  try {
-    const doc = (await payload.findGlobal({
-      slug: "clients-index" as "site-footer",
-      depth: 2,
-    })) as unknown as {
-      breadcrumbCurrent?: string | null;
-      heading?: string | null;
-      cards?: Array<{
-        client?: { slug?: string; name?: string; hero?: { image?: unknown } } | string | null;
-        image?: unknown;
-        name?: string | null;
-        service?: string | null;
-        href?: string | null;
-        order?: number | string | null;
-      } | null> | null;
-    };
+    try {
+      const doc = (await payload.findGlobal({
+        slug: "clients-index" as "site-footer",
+        depth: 1,
+      })) as unknown as {
+        metaTitle?: string | null;
+        metaDescription?: string | null;
+        ogImage?: unknown;
+        noIndex?: boolean | null;
+        breadcrumbCurrent?: string | null;
+        heading?: string | null;
+        cards?: Array<{
+          client?: ClientRelationInput;
+          image?: unknown;
+          name?: string | null;
+          service?: string | null;
+          href?: string | null;
+          order?: number | string | null;
+        } | null> | null;
+      };
 
+      const rawCards = doc.cards || [];
+      const preloaded = await preloadClientCardData(payload, rawCards);
 
-    const cards = (
-      await Promise.all(
-        (doc.cards || []).map(async (row, index) => {
+      const resolved = await Promise.all(
+        rawCards.map(async (row, index) => {
           const linkedClient =
             row?.client && typeof row.client === "object" ? row.client : null;
           const name = row?.name?.trim() || linkedClient?.name?.trim() || "";
           if (!name) return null;
+
           const designed = fallback.cards[index];
-          let imageSrc = storedImage(row?.image || linkedClient?.hero?.image, "");
+          const designedImage =
+            designed?.image && designed.name.toLowerCase() === name.toLowerCase()
+              ? designed.image
+              : null;
 
-          if (!imageSrc && row?.image != null) {
-            const mediaId =
-              typeof row.image === "number"
-                ? row.image
-                : typeof row.image === "string" && /^\d+$/.test(row.image)
-                  ? Number(row.image)
-                  : typeof row.image === "object" && "id" in row.image
-                    ? Number((row.image as { id: unknown }).id)
-                    : null;
-            if (mediaId && Number.isFinite(mediaId)) {
-              try {
-                const mediaDoc = await payload.findByID({
-                  collection: "media",
-                  id: mediaId,
-                  depth: 0,
-                });
-                imageSrc = storedImage(mediaDoc, "");
-              } catch {}
-            }
-          }
+          const { image, href } = await resolveClientCardMedia({
+            payload,
+            client: row?.client,
+            rowImage: row?.image,
+            rowHref: row?.href,
+            name,
+            designedImage,
+            defaultImage: GENERIC_CLIENT_IMAGE,
+            preloaded,
+          });
 
-          if (!imageSrc) {
-            let clientDoc: Record<string, unknown> | null = null;
-            const slugMatch = row?.href?.match(/^\/(?:clients|work)\/([^/?#]+)/);
-            const clientSlug = slugMatch ? slugMatch[1].trim() : "";
-            if (clientSlug) {
-              try {
-                const found = await payload.find({
-                  collection: "clients",
-                  where: { slug: { equals: clientSlug } },
-                  limit: 1,
-                  depth: 1,
-                });
-                clientDoc = (found.docs[0] as unknown as Record<string, unknown>) || null;
-              } catch {}
-            }
-            if (!clientDoc && name) {
-              try {
-                const found = await payload.find({
-                  collection: "clients",
-                  where: { name: { equals: name } },
-                  limit: 1,
-                  depth: 1,
-                });
-                clientDoc = (found.docs[0] as unknown as Record<string, unknown>) || null;
-              } catch {}
-            }
+        const rawOrder = row?.order;
+        const order =
+          typeof rawOrder === "number" && !Number.isNaN(rawOrder)
+            ? rawOrder
+            : typeof rawOrder === "string" && /^\d+/.test(rawOrder)
+              ? parseInt(rawOrder, 10)
+              : index + 1;
 
-            if (clientDoc) {
-              const hubHeroImg = (clientDoc.hero as { image?: unknown } | undefined)?.image;
-              imageSrc = storedImage(hubHeroImg, "");
-              if (!imageSrc && hubHeroImg != null) {
-                const id =
-                  typeof hubHeroImg === "number"
-                    ? hubHeroImg
-                    : (hubHeroImg as { id?: unknown })?.id;
-                if (typeof id === "number" || (typeof id === "string" && /^\d+$/.test(id))) {
-                  try {
-                    const mediaDoc = await payload.findByID({
-                      collection: "media",
-                      id: Number(id),
-                      depth: 0,
-                    });
-                    imageSrc = storedImage(mediaDoc, "");
-                  } catch {}
-                }
-              }
-
-              if (!imageSrc) {
-                let studyDoc: Record<string, unknown> | null = null;
-                const studyId =
-                  typeof clientDoc.featuredStudy === "object" && clientDoc.featuredStudy !== null
-                    ? (clientDoc.featuredStudy as { id?: unknown }).id
-                    : clientDoc.featuredStudy;
-                if (typeof studyId === "number" || (typeof studyId === "string" && /^\d+$/.test(studyId))) {
-                  try {
-                    studyDoc = (await payload.findByID({
-                      collection: "case-studies",
-                      id: Number(studyId),
-                      depth: 1,
-                    })) as unknown as Record<string, unknown>;
-                  } catch {}
-                }
-                if (!studyDoc && clientDoc.id) {
-                  try {
-                    const found = await payload.find({
-                      collection: "case-studies",
-                      where: { client: { equals: clientDoc.id } },
-                      limit: 1,
-                      depth: 1,
-                    });
-                    studyDoc = (found.docs[0] as unknown as Record<string, unknown>) || null;
-                  } catch {}
-                }
-                if (studyDoc) {
-                  const studyHero = studyDoc.hero as {
-                    layout?: string;
-                    left?: { image?: unknown };
-                    right?: { image?: unknown };
-                    image?: { image?: unknown };
-                  } | undefined;
-                  const candidate =
-                    studyHero?.layout === "split"
-                      ? studyHero?.left?.image || studyHero?.right?.image || studyHero?.image?.image || studyHero?.image
-                      : studyHero?.image?.image || studyHero?.image || studyHero?.left?.image || studyHero?.right?.image;
-                  imageSrc = storedImage(candidate, "");
-                  if (!imageSrc && candidate != null) {
-                    const id =
-                      typeof candidate === "number"
-                        ? candidate
-                        : (candidate as { id?: unknown })?.id;
-                    if (typeof id === "number" || (typeof id === "string" && /^\d+$/.test(id))) {
-                      try {
-                        const mediaDoc = await payload.findByID({
-                          collection: "media",
-                          id: Number(id),
-                          depth: 0,
-                        });
-                        imageSrc = storedImage(mediaDoc, "");
-                      } catch {}
-                    }
-                  }
-                  if (!imageSrc) {
-                    imageSrc = "/assets/images/client-hub/case-study-hero.jpg";
-                  }
-                }
-              }
-            }
-          }
-
-          if (!imageSrc) {
-            imageSrc =
-              designed?.image && designed.name.toLowerCase() === name.toLowerCase()
-                ? designed.image
-                : clientCards[0].image;
-          }
-
-          const rawOrder = row?.order;
-          const order =
-            typeof rawOrder === "number" && !isNaN(rawOrder)
-              ? rawOrder
-              : typeof rawOrder === "string" && /^\d+/.test(rawOrder)
-                ? parseInt(rawOrder, 10)
-                : index + 1;
-
-          const cleanClientSlug = linkedClient?.slug?.replace(/^\/+|\/+$/g, "").trim();
-          const defaultHref = cleanClientSlug ? `/clients/${cleanClientSlug}` : "#";
-
-          return {
+        return {
+          order,
+          card: {
             id: `client-card-${index}`,
             name,
             service: row?.service?.trim() || designed?.service || "",
-            image: imageSrc,
-            href: row?.href?.trim() || defaultHref,
-            order,
-          };
-        }),
-      )
-    )
-      .filter((row): row is NonNullable<typeof row> => Boolean(row))
+            image,
+            href,
+          },
+        };
+      }),
+    );
+
+    const cards = resolved
+      .filter((item): item is NonNullable<typeof item> => Boolean(item))
       .sort((a, b) => a.order - b.order)
-      .map(({ order: _order, ...card }) => card);
+      .map((item) => item.card);
 
     return {
-      metaTitle: (doc as Record<string, unknown>).metaTitle ? String((doc as Record<string, unknown>).metaTitle) : null,
-      metaDescription: (doc as Record<string, unknown>).metaDescription ? String((doc as Record<string, unknown>).metaDescription) : null,
-      ogImage: (doc as Record<string, unknown>).ogImage ?? null,
-      noIndex: Boolean((doc as Record<string, unknown>).noIndex),
+      metaTitle: doc.metaTitle ? String(doc.metaTitle) : null,
+      metaDescription: doc.metaDescription ? String(doc.metaDescription) : null,
+      ogImage: doc.ogImage ?? null,
+      noIndex: Boolean(doc.noIndex),
       breadcrumbCurrent: text(doc.breadcrumbCurrent, fallback.breadcrumbCurrent),
       heading: text(doc.heading, fallback.heading),
       cards: cards.length ? cards : fallback.cards,
     };
-
   } catch (error) {
     console.warn("[cms] clients page fallback", error);
     return fallback;
   }
-});
+  },
+  ["clients-index"],
+  [CMS_CACHE_TAGS.clients],
+);
+
+export const getClientsIndex = cache(async () => fetchClientsIndex());

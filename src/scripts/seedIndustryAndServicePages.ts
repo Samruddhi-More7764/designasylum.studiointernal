@@ -15,39 +15,38 @@ async function seed() {
 
     const slug = post.href.replace(/^\/+|\/+$/g, "").split("/").pop() || "blog-post";
     const existing = await payload.find({
-      collection: "blog-posts" as any,
+      collection: "blog-posts",
       where: { slug: { equals: slug } },
       limit: 1,
-    } as any);
+    });
 
     if (existing.docs.length === 0) {
       await payload.create({
-        collection: "blog-posts" as any,
+        collection: "blog-posts",
         data: {
           title: post.title,
           slug,
           date: post.date,
           readTime: "10 min read",
           category: post.category,
-          href: post.href,
           badge: post.badge,
           badgeIcon: post.badgeIcon,
         },
-      } as any);
+      });
       console.log(`Created blog post: ${post.title} (${slug})`);
     }
   }
 
   console.log("Seeding Manufacturing Industry Page...");
   const existingIndustry = await payload.find({
-    collection: "industry-pages" as any,
+    collection: "industry-pages",
     where: { slug: { equals: "manufacturing" } },
     limit: 1,
-  } as any);
+  });
 
   if (existingIndustry.docs.length === 0) {
     await payload.create({
-      collection: "industry-pages" as any,
+      collection: "industry-pages",
       data: {
         title: "Manufacturing",
         slug: "manufacturing",
@@ -66,20 +65,20 @@ async function seed() {
         relatedBefore: "Related",
         relatedAccent: "blogs",
       },
-    } as any);
+    });
     console.log("Created Industry Page: Manufacturing");
   }
 
   console.log("Seeding Brand Systems Service Page...");
   const existingService = await payload.find({
-    collection: "service-pages" as any,
+    collection: "service-pages",
     where: { slug: { equals: "brand-systems" } },
     limit: 1,
-  } as any);
+  });
 
   if (existingService.docs.length === 0) {
     await payload.create({
-      collection: "service-pages" as any,
+      collection: "service-pages",
       data: {
         title: "Brand Systems",
         slug: "brand-systems",
@@ -98,25 +97,25 @@ async function seed() {
         relatedBefore: "Related",
         relatedAccent: "blogs",
       },
-    } as any);
+    });
     console.log("Created Service Page: Brand Systems");
   }
 
   console.log("Seeding FAQ Detail Page (defense-tech)...");
   const existingFaq = await payload.find({
-    collection: "faq-details" as any,
+    collection: "faq-details",
     where: { slug: { equals: "defense-tech" } },
     limit: 1,
-  } as any);
+  });
 
   if (existingFaq.docs.length === 0) {
     await payload.create({
-      collection: "faq-details" as any,
+      collection: "faq-details",
       data: {
         question:
           "How should a defense-tech startup approach branding for procurement and investors?",
         slug: "defense-tech",
-        breadcrumbCurrent: "Sevenloop Brand Website Redesign",
+        breadcrumbCurrent: "Defense-Tech Branding",
         lead:
           "For a defense-tech startup, branding needs to do more than create recognition. It needs to establish credibility in a sector where trust, technical capability, security, and long-term reliability can heavily influence how a business is perceived. At the same time, the brand needs to communicate enough ambition and clarity to resonate with investors and potential partners. The challenge is finding a balance between the technical complexity of the product and a clear, confident story that different audiences can understand.",
         sections: [
@@ -146,20 +145,20 @@ async function seed() {
           },
         ],
       },
-    } as any);
+    });
     console.log("Created FAQ Detail Page: defense-tech");
   }
 
   console.log("Seeding Location Page (ahmedabad)...");
   const existingLocation = await payload.find({
-    collection: "location-pages" as any,
+    collection: "location-pages",
     where: { slug: { equals: "ahmedabad" } },
     limit: 1,
-  } as any);
+  });
 
   if (existingLocation.docs.length === 0) {
     await payload.create({
-      collection: "location-pages" as any,
+      collection: "location-pages",
       data: {
         title: "Ahmedabad",
         slug: "ahmedabad",
@@ -177,15 +176,8 @@ async function seed() {
           "Ahmedabad’s most successful businesses don’t fall for flashy, shallow marketing. They evaluate suppliers based on operational maturity, supply chain resilience, and long-term delivery confidence.",
         lead:
           "Ahmedabad has quietly built one of India’s most resilient commercial ecosystems. From industrial giants in Vatva and Sanand to next-gen fintech in GIFT City, the city’s brand landscape is changing fast.",
-        ctaHeadingBefore: "Ready to ",
-        ctaHeadingAccent: "transform",
-        ctaHeadingAfter: " your Ahmedabad brand?",
-        ctaBody:
-          "Most rebranding conversations begin when enterprise expansion reveals the gap between what you have built and how you look.",
-        ctaButtonLabel: "Book an intro call",
-        ctaButtonHref: "/contact",
       },
-    } as any);
+    });
     console.log("Created Location Page: Ahmedabad");
   }
 

@@ -15,7 +15,17 @@ export async function ClientHubPartnership({
 }: {
   clientSlug?: string;
 }) {
-  const { partnership } = await getClientHub(clientSlug);
+  const hub = await getClientHub(clientSlug);
+  if (!hub) return null;
+
+  const { partnership } = hub;
+  if (
+    !partnership.heading &&
+    !partnership.headingAccent &&
+    partnership.paragraphs.length === 0
+  ) {
+    return null;
+  }
   return (
     <section className="bg-white px-5 py-14 sm:px-8 sm:py-16 lg:px-[60px] lg:py-20">
       <div className="mx-auto flex w-full max-w-[1438px] flex-col items-start gap-10 sm:gap-12 lg:flex-row lg:gap-16">

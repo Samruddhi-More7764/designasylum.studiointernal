@@ -6,8 +6,6 @@ import { SectionHeading, Accent } from "@/components/ui/SectionHeading";
 import { getPortfolioItems } from "@/cms/content";
 import type { PortfolioItem } from "@/data/portfolio";
 
-const CLIENT_HUB_HREF = "/clients/sevenloop";
-
 function PortfolioCard({
   item,
   className = "",
@@ -17,11 +15,14 @@ function PortfolioCard({
 }) {
   // Desktop: 663×416, title · category · arrow on one row.
   // Mobile: image → title+arrow → category.
-  return (
-    <Link
-      href={item.href || CLIENT_HUB_HREF}
-      className={`flex w-full max-w-[663px] flex-col gap-[10px] transition-opacity hover:opacity-90 lg:h-[416px] ${className}`}
-    >
+  const href = item.href?.trim();
+  const isNavigable = Boolean(href && href !== "#");
+  const cardClasses = `flex w-full max-w-[663px] flex-col gap-[10px] lg:h-[416px] ${
+    isNavigable ? "transition-opacity hover:opacity-90" : ""
+  } ${className}`;
+
+  const content = (
+    <>
       <div className="relative aspect-[663/373] w-full overflow-hidden lg:aspect-auto lg:min-h-0 lg:flex-1">
         <Image
           src={item.image}
@@ -61,6 +62,16 @@ function PortfolioCard({
           aria-hidden="true"
         />
       </div>
+    </>
+  );
+
+  if (!isNavigable) {
+    return <div className={cardClasses}>{content}</div>;
+  }
+
+  return (
+    <Link href={href!} className={cardClasses}>
+      {content}
     </Link>
   );
 }

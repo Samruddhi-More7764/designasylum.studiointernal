@@ -9,7 +9,6 @@ import type { ClientLogo } from "@/data/clients";
 // by the same factor shrinks them uniformly while preserving each one's
 // original aspect ratio, so relative proportions between logos stay intact.
 const LOGO_SCALE = 0.62;
-const LOGO_SCALE_MOBILE = 0.42;
 
 function LogoCard({
   logo,
@@ -21,6 +20,8 @@ function LogoCard({
   const desktopW = Math.round(logo.width * LOGO_SCALE);
   const desktopH = Math.round(logo.height * LOGO_SCALE);
 
+  const isSvg = /\.svg(\?|$)/i.test(logo.image);
+
   return (
     <div
       className={`flex aspect-[10/7] w-full items-center justify-center overflow-hidden rounded-[12px] border border-[rgba(0,0,0,0.15)] bg-white lg:aspect-auto lg:h-[140px] lg:w-[200px] lg:shrink-0 ${className}`}
@@ -30,7 +31,7 @@ function LogoCard({
         alt={logo.name}
         width={desktopW}
         height={desktopH}
-        unoptimized
+        unoptimized={isSvg}
         className="max-h-[60%] max-w-[75%] object-contain lg:max-h-[70%] lg:max-w-[80%]"
         sizes="(max-width: 1023px) 150px, 200px"
       />

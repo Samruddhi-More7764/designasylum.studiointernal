@@ -1,9 +1,6 @@
-export const BRANDING_AGENCY_PATH = "/blogs/branding-agency-in-pune";
+export const BRANDING_AGENCY_PATH = "/services/brand-systems";
 
-export const breadcrumbs = [
-  { label: "Home", href: "/" },
-  { label: "Services", href: "/" },
-] as const;
+export const breadcrumbs = [{ label: "Home", href: "/" }] as const;
 
 export const breadcrumbCurrent = "Branding Agency";
 

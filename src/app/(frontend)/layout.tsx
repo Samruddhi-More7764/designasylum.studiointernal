@@ -59,8 +59,8 @@ export const metadata: Metadata = {
 };
 
 // Incremental Static Regeneration (ISR): Serve instant pre-rendered pages (<50ms)
-// and background revalidate every 120 seconds or on-demand via CMS hooks.
-export const revalidate = 120;
+// and background revalidate every 3600 seconds (1 hour) or on-demand via CMS hooks.
+export const revalidate = 3600;
 
 export default function RootLayout({
   children,

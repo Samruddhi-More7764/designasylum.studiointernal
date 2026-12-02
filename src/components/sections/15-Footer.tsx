@@ -32,6 +32,7 @@ export function Footer({
         src="/assets/images/footer-gradient.png"
         alt=""
         fill
+        sizes="(max-width: 1470px) 100vw, 1470px"
         aria-hidden="true"
         className="pointer-events-none object-cover object-top"
       />

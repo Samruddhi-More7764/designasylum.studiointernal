@@ -1,4 +1,41 @@
-import type { CollectionBeforeValidateHook, Payload } from "payload";
+import type { CollectionBeforeValidateHook, CollectionSlug, Payload } from "payload";
+import { relatedSlug, resolvedClientHref } from "@/cms/urls";
+
+function relationId(value: unknown): string | number | null {
+  if (typeof value === "number" && Number.isFinite(value)) return value;
+  if (typeof value === "string" && value.trim()) return value.trim();
+  if (typeof value === "object" && value !== null && "id" in value) {
+    const id = (value as { id?: unknown }).id;
+    if (typeof id === "number" && Number.isFinite(id)) return id;
+    if (typeof id === "string" && id.trim()) return id.trim();
+  }
+  return null;
+}
+
+async function fetchByIdMap<T extends { id: string | number }>(
+  payload: Payload,
+  collection: CollectionSlug,
+  ids: Array<string | number>,
+  depth = 0,
+): Promise<Map<string, T>> {
+  const uniqueIds = Array.from(new Set(ids));
+  const map = new Map<string, T>();
+  if (!uniqueIds.length) return map;
+  try {
+    const res = await payload.find({
+      collection,
+      where: { id: { in: uniqueIds } },
+      limit: uniqueIds.length,
+      depth,
+    });
+    for (const doc of res.docs as unknown as T[]) {
+      map.set(String(doc.id), doc);
+    }
+  } catch {
+    // ignore batch lookup error
+  }
+  return map;
+}
 
 /**
  * Autofill helper for Logos array in blueprint page collections.
@@ -9,32 +46,32 @@ export async function autofillBlueprintLogos(
 ): Promise<void> {
   if (!Array.isArray(logos)) return;
 
+  const missingIds: Array<string | number> = [];
   for (const row of logos) {
     if (!row || typeof row !== "object") continue;
     const item = row as Record<string, unknown>;
-    if (!item.clientLogo) continue;
+    if (!item.clientLogo || (item.image && item.name)) continue;
+    const logoId = relationId(item.clientLogo);
+    if (logoId != null) missingIds.push(logoId);
+  }
 
-    const logoId =
-      typeof item.clientLogo === "object" && item.clientLogo !== null && "id" in item.clientLogo
-        ? (item.clientLogo as { id: string | number }).id
-        : (item.clientLogo as string | number);
-    if (!logoId) continue;
+  const byId = await fetchByIdMap<{ id: string | number; image?: unknown; name?: string }>(
+    payload,
+    "client-logos",
+    missingIds,
+    0,
+  );
+  if (!byId.size) return;
 
-    if (!item.image || !item.name) {
-      try {
-        const logoDoc = await payload.findByID({
-          collection: "client-logos",
-          id: logoId,
-          depth: 0,
-        });
-        if (logoDoc) {
-          if (!item.image && logoDoc.image) item.image = logoDoc.image;
-          if (!item.name && logoDoc.name) item.name = logoDoc.name;
-        }
-      } catch {
-        // ignore lookup error
-      }
-    }
+  for (const row of logos) {
+    if (!row || typeof row !== "object") continue;
+    const item = row as Record<string, unknown>;
+    if (!item.clientLogo || (item.image && item.name)) continue;
+    const logoId = relationId(item.clientLogo);
+    const logoDoc = logoId != null ? byId.get(String(logoId)) : undefined;
+    if (!logoDoc) continue;
+    if (!item.image && logoDoc.image) item.image = logoDoc.image;
+    if (!item.name && logoDoc.name) item.name = logoDoc.name;
   }
 }
 
@@ -47,6 +84,7 @@ export async function autofillBlueprintProjects(
 ): Promise<void> {
   if (!Array.isArray(projects)) return;
 
+  const clientIds: Array<string | number> = [];
   for (let i = 0; i < projects.length; i++) {
     const row = projects[i];
     if (!row || typeof row !== "object") continue;
@@ -61,37 +99,83 @@ export async function autofillBlueprintProjects(
     if (item.tab && !item.category) item.category = item.tab;
 
     if (!item.client) continue;
-
-    const clientId =
-      typeof item.client === "object" && item.client !== null && "id" in item.client
-        ? (item.client as { id: string | number }).id
-        : (item.client as string | number);
-    if (!clientId) continue;
-
     if (!item.heading || !item.name || !item.image || !item.description || !item.href) {
-      try {
-        const clientDoc = await payload.findByID({
-          collection: "clients",
-          id: clientId,
-          depth: 0,
-        });
-        if (clientDoc) {
-          if (!item.heading && clientDoc.name) item.heading = clientDoc.name;
-          if (!item.name && clientDoc.name) item.name = clientDoc.name;
-          const heroImg = clientDoc.hero?.image;
-          if (!item.image && heroImg) item.image = heroImg;
-          if (!item.description) {
-            item.description =
-              clientDoc.adminTitle || clientDoc.hero?.subheading || clientDoc.hero?.heading || "";
-          }
-          if (clientDoc.slug) {
-            const cleanSlug = clientDoc.slug.replace(/^\/+|\/+$/g, "").trim();
-            item.href = `/clients/${cleanSlug}`;
-          }
+      const clientId = relationId(item.client);
+      if (clientId != null) clientIds.push(clientId);
+    }
+  }
+
+  const clientsById = await fetchByIdMap<{
+    id: string | number;
+    name?: string | null;
+    slug?: string | null;
+    adminTitle?: string | null;
+    projectType?: "hub" | "direct" | null;
+    featuredStudy?: unknown;
+    hero?: { image?: unknown; heading?: string | null; subheading?: string | null } | null;
+  }>(payload, "clients", clientIds, 1);
+
+  const directIdsWithoutStudy = Array.from(clientsById.values())
+    .filter(
+      (c) =>
+        c.projectType === "direct" &&
+        !relatedSlug(c.featuredStudy as Parameters<typeof relatedSlug>[0]),
+    )
+    .map((c) => c.id);
+
+  const studyByClientId = new Map<string, string>();
+  if (directIdsWithoutStudy.length) {
+    try {
+      const studies = await payload.find({
+        collection: "case-studies",
+        where: { client: { in: directIdsWithoutStudy } },
+        limit: directIdsWithoutStudy.length * 2,
+        depth: 0,
+      });
+      for (const s of studies.docs) {
+        const cid = relationId(s.client);
+        const sSlug = s.slug?.trim();
+        if (cid != null && sSlug && !studyByClientId.has(String(cid))) {
+          studyByClientId.set(String(cid), sSlug);
         }
-      } catch {
-        // ignore lookup error
       }
+    } catch {
+      // ignore study lookup error
+    }
+  }
+
+  for (const row of projects) {
+    if (!row || typeof row !== "object") continue;
+    const item = row as Record<string, unknown>;
+    if (!item.client) continue;
+    if (item.heading && item.name && item.image && item.description && item.href) continue;
+    const clientId = relationId(item.client);
+    const clientDoc = clientId != null ? clientsById.get(String(clientId)) : undefined;
+    if (!clientDoc) continue;
+
+    if (!item.heading && clientDoc.name) item.heading = clientDoc.name;
+    if (!item.name && clientDoc.name) item.name = clientDoc.name;
+    const heroImg = clientDoc.hero?.image;
+    if (!item.image && heroImg) item.image = heroImg;
+    if (!item.description) {
+      item.description =
+        clientDoc.adminTitle || clientDoc.hero?.subheading || clientDoc.hero?.heading || "";
+    }
+    if (clientDoc.slug && !item.href) {
+      const studySlug =
+        relatedSlug(clientDoc.featuredStudy as Parameters<typeof relatedSlug>[0]) ||
+        studyByClientId.get(String(clientDoc.id)) ||
+        null;
+      const cleanSlug = clientDoc.slug.replace(/^\/+|\/+$/g, "").trim();
+      item.href =
+        resolvedClientHref(
+          {
+            slug: cleanSlug,
+            projectType: clientDoc.projectType,
+            featuredStudy: clientDoc.featuredStudy as Parameters<typeof relatedSlug>[0],
+          },
+          studySlug,
+        ) || `/clients/${cleanSlug}`;
     }
   }
 }
@@ -105,35 +189,37 @@ export async function autofillBlueprintExperts(
 ): Promise<void> {
   if (!Array.isArray(experts)) return;
 
+  const missingIds: Array<string | number> = [];
   for (const row of experts) {
     if (!row || typeof row !== "object") continue;
     const item = row as Record<string, unknown>;
-    if (!item.member) continue;
+    if (!item.member || (item.name && item.role && item.image)) continue;
+    const memberId = relationId(item.member);
+    if (memberId != null) missingIds.push(memberId);
+  }
 
-    const memberId =
-      typeof item.member === "object" && item.member !== null && "id" in item.member
-        ? (item.member as { id: string | number }).id
-        : (item.member as string | number);
-    if (!memberId) continue;
+  const byId = await fetchByIdMap<{
+    id: string | number;
+    name?: string | null;
+    role?: string | null;
+    photoOne?: unknown;
+    photoTwo?: unknown;
+  }>(payload, "team-members", missingIds, 0);
+  if (!byId.size) return;
 
-    if (!item.name || !item.role || !item.image) {
-      try {
-        const memberDoc = await payload.findByID({
-          collection: "team-members",
-          id: memberId,
-          depth: 0,
-        });
-        if (memberDoc) {
-          if (!item.name && memberDoc.name) item.name = memberDoc.name;
-          if (!item.role && memberDoc.role) item.role = memberDoc.role;
-          if (!item.image) {
-            const defaultPhoto = memberDoc.photoOne || memberDoc.photoTwo;
-            if (defaultPhoto) item.image = defaultPhoto;
-          }
-        }
-      } catch {
-        // ignore lookup error
-      }
+  for (const row of experts) {
+    if (!row || typeof row !== "object") continue;
+    const item = row as Record<string, unknown>;
+    if (!item.member || (item.name && item.role && item.image)) continue;
+    const memberId = relationId(item.member);
+    const memberDoc = memberId != null ? byId.get(String(memberId)) : undefined;
+    if (!memberDoc) continue;
+
+    if (!item.name && memberDoc.name) item.name = memberDoc.name;
+    if (!item.role && memberDoc.role) item.role = memberDoc.role;
+    if (!item.image) {
+      const defaultPhoto = memberDoc.photoOne || memberDoc.photoTwo;
+      if (defaultPhoto) item.image = defaultPhoto;
     }
   }
 }
@@ -147,37 +233,40 @@ export async function autofillBlueprintRelatedBlogs(
 ): Promise<void> {
   if (!Array.isArray(relatedBlogs)) return;
 
+  const missingIds: Array<string | number> = [];
   for (const row of relatedBlogs) {
     if (!row || typeof row !== "object") continue;
     const item = row as Record<string, unknown>;
-    if (!item.post) continue;
+    if (!item.post || (item.image && item.title && item.date && item.readTime)) continue;
+    const postId = relationId(item.post);
+    if (postId != null) missingIds.push(postId);
+  }
 
-    const postId =
-      typeof item.post === "object" && item.post !== null && "id" in item.post
-        ? (item.post as { id: string | number }).id
-        : (item.post as string | number);
-    if (!postId) continue;
+  const byId = await fetchByIdMap<{
+    id: string | number;
+    heroImage?: unknown;
+    image?: unknown;
+    title?: string | null;
+    date?: string | null;
+    readTime?: string | null;
+  }>(payload, "blog-posts", missingIds, 0);
+  if (!byId.size) return;
 
-    if (!item.image || !item.title || !item.date || !item.readTime) {
-      try {
-        const postDoc = await payload.findByID({
-          collection: "blog-posts",
-          id: postId,
-          depth: 0,
-        });
-        if (postDoc) {
-          if (!item.image) {
-            const defaultImg = postDoc.heroImage || postDoc.image;
-            if (defaultImg) item.image = defaultImg;
-          }
-          if (!item.title && postDoc.title) item.title = postDoc.title;
-          if (!item.date && postDoc.date) item.date = postDoc.date;
-          if (!item.readTime && postDoc.readTime) item.readTime = postDoc.readTime;
-        }
-      } catch {
-        // ignore lookup error
-      }
+  for (const row of relatedBlogs) {
+    if (!row || typeof row !== "object") continue;
+    const item = row as Record<string, unknown>;
+    if (!item.post || (item.image && item.title && item.date && item.readTime)) continue;
+    const postId = relationId(item.post);
+    const postDoc = postId != null ? byId.get(String(postId)) : undefined;
+    if (!postDoc) continue;
+
+    if (!item.image) {
+      const defaultImg = postDoc.heroImage || postDoc.image;
+      if (defaultImg) item.image = defaultImg;
     }
+    if (!item.title && postDoc.title) item.title = postDoc.title;
+    if (!item.date && postDoc.date) item.date = postDoc.date;
+    if (!item.readTime && postDoc.readTime) item.readTime = postDoc.readTime;
   }
 }
 
@@ -188,10 +277,12 @@ export async function autofillBlueprintRelatedBlogs(
 export const autofillBlueprintFields: CollectionBeforeValidateHook = async ({ data, req }) => {
   if (!data || !req?.payload) return data;
 
-  await autofillBlueprintLogos(data.logos, req.payload);
-  await autofillBlueprintProjects(data.projects, req.payload);
-  await autofillBlueprintExperts(data.experts, req.payload);
-  await autofillBlueprintRelatedBlogs(data.relatedBlogs, req.payload);
+  await Promise.all([
+    autofillBlueprintLogos(data.logos, req.payload),
+    autofillBlueprintProjects(data.projects, req.payload),
+    autofillBlueprintExperts(data.experts, req.payload),
+    autofillBlueprintRelatedBlogs(data.relatedBlogs, req.payload),
+  ]);
 
   return data;
 };

@@ -50,6 +50,10 @@ export const ServicePages: CollectionConfig = {
     description: "Service blueprint pages (Brand Systems) accessible at /services/[slug].",
   },
   access: { read: () => true },
+  defaultPopulate: {
+    title: true,
+    slug: true,
+  },
   hooks: {
     beforeValidate: [ensureSlug, autofillBlueprintFields],
   },

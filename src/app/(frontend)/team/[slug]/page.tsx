@@ -9,10 +9,15 @@ import { CtaHoverLabel, ctaArrowClass } from "@/components/ui/CtaHoverLabel";
 import { SplitHeading } from "@/components/ui/SectionHeading";
 import { distributeLogosTriangle, getFooter } from "@/cms/content";
 import { getTeamPersonBySlug, type PersonChip } from "@/cms/teamPerson";
+import { getCollectionStaticParams } from "@/cms/staticParams";
 import { teamPersonCta } from "@/data/teamPersonPage";
 import { buildMetadata } from "@/cms/seo";
 
-export const revalidate = 120;
+export const revalidate = 3600;
+
+export async function generateStaticParams() {
+  return getCollectionStaticParams("team-members");
+}
 
 type Props = {
   params: Promise<{ slug: string }>;
@@ -93,7 +98,14 @@ function Chips({ items }: { items: PersonChip[] }) {
           className="flex h-12 items-center gap-2 rounded-xl border border-black/30 px-3"
         >
           {chip.icon ? (
-            <img src={chip.icon} alt="" loading="lazy" decoding="async" className="size-6 rounded object-contain" />
+            <Image
+              src={chip.icon}
+              alt=""
+              width={24}
+              height={24}
+              unoptimized
+              className="size-6 rounded object-contain"
+            />
           ) : (
             <span className="size-6 shrink-0 rounded bg-[#d9d9d9]" />
           )}
@@ -178,8 +190,8 @@ export default async function TeamPersonPage({ params }: Props) {
                     <div className="mt-8 lg:hidden">
                       {page.logos.length === 1 && (
                         <div className="mx-auto flex w-full max-w-[200px] justify-center">
-                          <div className="flex aspect-[10/7] h-auto w-full items-center justify-center rounded-xl border border-black/15 px-3">
-                            <img src={page.logos[0]} alt="" loading="lazy" decoding="async" className="max-h-[70px] w-full object-contain" />
+                          <div className="relative flex aspect-[10/7] h-auto w-full items-center justify-center rounded-xl border border-black/15 px-3">
+                            <Image src={page.logos[0]} alt="" width={160} height={70} unoptimized className="max-h-[70px] w-full object-contain" />
                           </div>
                         </div>
                       )}
@@ -187,7 +199,7 @@ export default async function TeamPersonPage({ params }: Props) {
                         <div className="mx-auto flex w-full max-w-[358px] justify-center gap-4">
                           {page.logos.map((logo, index) => (
                             <div key={`m-${logo}-${index}`} className="flex aspect-[10/7] h-auto w-[calc(50%-0.5rem)] max-w-[160px] items-center justify-center rounded-xl border border-black/15 px-3">
-                              <img src={logo} alt="" loading="lazy" decoding="async" className="max-h-[70px] w-full object-contain" />
+                              <Image src={logo} alt="" width={140} height={70} unoptimized className="max-h-[70px] w-full object-contain" />
                             </div>
                           ))}
                         </div>
@@ -195,14 +207,14 @@ export default async function TeamPersonPage({ params }: Props) {
                       {page.logos.length === 3 && (
                         <div className="mx-auto flex w-full max-w-[358px] flex-col items-center gap-4">
                           <div className="flex aspect-[10/7] h-auto w-[calc(50%-0.5rem)] max-w-[160px] items-center justify-center rounded-xl border border-black/15 px-3">
-                            <img src={page.logos[0]} alt="" loading="lazy" decoding="async" className="max-h-[70px] w-full object-contain" />
+                            <Image src={page.logos[0]} alt="" width={140} height={70} unoptimized className="max-h-[70px] w-full object-contain" />
                           </div>
                           <div className="flex w-full justify-center gap-4">
                             <div className="flex aspect-[10/7] h-auto w-[calc(50%-0.5rem)] max-w-[160px] items-center justify-center rounded-xl border border-black/15 px-3">
-                              <img src={page.logos[1]} alt="" loading="lazy" decoding="async" className="max-h-[70px] w-full object-contain" />
+                              <Image src={page.logos[1]} alt="" width={140} height={70} unoptimized className="max-h-[70px] w-full object-contain" />
                             </div>
                             <div className="flex aspect-[10/7] h-auto w-[calc(50%-0.5rem)] max-w-[160px] items-center justify-center rounded-xl border border-black/15 px-3">
-                              <img src={page.logos[2]} alt="" loading="lazy" decoding="async" className="max-h-[70px] w-full object-contain" />
+                              <Image src={page.logos[2]} alt="" width={140} height={70} unoptimized className="max-h-[70px] w-full object-contain" />
                             </div>
                           </div>
                         </div>
@@ -216,7 +228,7 @@ export default async function TeamPersonPage({ params }: Props) {
                                 index === page.logos.length - 1 && page.logos.length % 2 === 1 ? "col-span-2 mx-auto w-1/2" : ""
                               }`}
                             >
-                              <img src={logo} alt="" loading="lazy" decoding="async" className="max-h-[70px] w-full object-contain" />
+                              <Image src={logo} alt="" width={140} height={70} unoptimized className="max-h-[70px] w-full object-contain" />
                             </li>
                           ))}
                         </ul>
@@ -231,7 +243,7 @@ export default async function TeamPersonPage({ params }: Props) {
                               key={`r1-${logo}-${index}`}
                               className="flex h-[140px] w-[200px] shrink-0 items-center justify-center rounded-xl border border-black/15 px-3"
                             >
-                              <img src={logo} alt="" loading="lazy" decoding="async" className="max-h-[101px] w-full object-contain" />
+                              <Image src={logo} alt="" width={176} height={101} unoptimized className="max-h-[101px] w-full object-contain" />
                             </li>
                           ))}
                         </ul>
@@ -243,7 +255,7 @@ export default async function TeamPersonPage({ params }: Props) {
                               key={`r2-${logo}-${index}`}
                               className="flex h-[140px] w-[200px] shrink-0 items-center justify-center rounded-xl border border-black/15 px-3"
                             >
-                              <img src={logo} alt="" loading="lazy" decoding="async" className="max-h-[101px] w-full object-contain" />
+                              <Image src={logo} alt="" width={176} height={101} unoptimized className="max-h-[101px] w-full object-contain" />
                             </li>
                           ))}
                         </ul>
@@ -264,13 +276,15 @@ export default async function TeamPersonPage({ params }: Props) {
                 {page.projects.map((project) => (
                   <li key={project.id} className="border-b border-black/30 py-8 lg:py-14">
                     <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:gap-[60px]">
-                      <img
-                        src={project.image}
-                        alt=""
-                        loading="lazy"
-                        decoding="async"
-                        className="aspect-[358/201] h-auto w-full object-cover lg:aspect-auto lg:h-[279px] lg:w-[496px] lg:shrink-0"
-                      />
+                      <div className="relative aspect-[358/201] h-auto w-full overflow-hidden lg:aspect-auto lg:h-[279px] lg:w-[496px] lg:shrink-0">
+                        <Image
+                          src={project.image}
+                          alt={project.name}
+                          fill
+                          sizes="(min-width: 1024px) 496px, 100vw"
+                          className="object-cover"
+                        />
+                      </div>
                       <div className="flex flex-1 flex-col gap-4 lg:h-[279px] lg:flex-row lg:items-start lg:justify-between lg:gap-6">
                         <p className="font-figtree text-[24px] leading-none font-normal tracking-[-1.5px] text-black lg:text-[38px] lg:leading-[45px]">
                           {project.name}
@@ -310,13 +324,12 @@ export default async function TeamPersonPage({ params }: Props) {
                       <span className="max-w-[305px] font-figtree text-[20px] leading-[1.2] font-normal tracking-[-1px] text-black lg:max-w-none lg:text-[24px] lg:leading-8">
                         {post.title}
                       </span>
-                      <img
+                      <Image
                         src="/assets/images/team/arrow-right.svg"
                         alt=""
                         width={26}
                         height={10}
-                        loading="lazy"
-                        decoding="async"
+                        unoptimized
                         className="shrink-0"
                       />
                     </a>

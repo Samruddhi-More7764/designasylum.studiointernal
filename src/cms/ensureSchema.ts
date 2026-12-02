@@ -3,18 +3,14 @@ import { is } from "drizzle-orm";
 import { getTableConfig, PgTable } from "drizzle-orm/pg-core";
 import type { Payload } from "payload";
 
+import { readFingerprint, writeFingerprint, type QueryClient } from "@/cms/kvFingerprint";
+
 const FINGERPRINT_KEY = "cms-schema-fingerprint";
+const REPAIR_FINGERPRINT_KEY = "cms-repair-relationships";
+const REPAIR_VERSION = "repair_v1";
 const SAFE_IDENT = /^[a-zA-Z_][a-zA-Z0-9_]*$/;
 const SAFE_SQL_TYPE =
   /^(boolean|integer|jsonb|numeric(\(\d+(,\s*\d+)?\))?|serial|text|varchar(\(\d+\))?|timestamp(\(\d+\))?( with time zone| without time zone)?|double precision|bigint|real|date)$/i;
-
-type QueryClient = {
-  query: <T extends Record<string, unknown> = Record<string, unknown>>(
-    text: string,
-    values?: readonly unknown[],
-  ) => Promise<{ rows: T[]; rowCount: number | null }>;
-  release: () => void;
-};
 
 type SqlColumn = {
   name: string;
@@ -83,7 +79,7 @@ async function addMissingColumns(payload: Payload): Promise<void> {
   const client = (await db.pool.connect()) as QueryClient;
 
   try {
-    if ((await readFingerprint(client)) === fingerprint) return;
+    if ((await readFingerprint(client, FINGERPRINT_KEY)) === fingerprint) return;
 
     await client.query("BEGIN");
     const existingColumns = await loadColumns(client);
@@ -134,7 +130,7 @@ async function addMissingColumns(payload: Payload): Promise<void> {
         msg: `Cleared ${clearedRelationships} relationship ids that pointed at deleted clients or case studies.`,
       });
     }
-    await writeFingerprint(client, fingerprint);
+    await writeFingerprint(client, FINGERPRINT_KEY, fingerprint);
   } catch (error) {
     await client.query("ROLLBACK").catch(() => undefined);
     throw error;
@@ -242,35 +238,6 @@ function columnTypeSql(column: SqlColumn): string {
     throw new Error(`Unexpected column type ${type} on ${column.name}`);
   }
   return type;
-}
-
-async function readFingerprint(client: QueryClient): Promise<string | null> {
-  const table = await client.query<{ exists: string | null }>(
-    `SELECT to_regclass('public.payload_kv') AS exists`,
-  );
-  if (!table.rows[0]?.exists) return null;
-  const { rows } = await client.query<{ data: { hash?: string } | null }>(
-    `SELECT data FROM payload_kv WHERE key = $1 LIMIT 1`,
-    [FINGERPRINT_KEY],
-  );
-  return rows[0]?.data?.hash ?? null;
-}
-
-async function writeFingerprint(client: QueryClient, fingerprint: string): Promise<void> {
-  const table = await client.query<{ exists: string | null }>(
-    `SELECT to_regclass('public.payload_kv') AS exists`,
-  );
-  if (!table.rows[0]?.exists) return;
-  const data = JSON.stringify({ hash: fingerprint });
-  const updated = await client.query(`UPDATE payload_kv SET data = $2::jsonb WHERE key = $1`, [
-    FINGERPRINT_KEY,
-    data,
-  ]);
-  if (updated.rowCount) return;
-  await client.query(`INSERT INTO payload_kv (key, data) VALUES ($1, $2::jsonb)`, [
-    FINGERPRINT_KEY,
-    data,
-  ]);
 }
 
 function assertIdent(name: string): void {
@@ -929,14 +896,29 @@ async function relationshipTargets(
 async function repairRelationships(payload: Payload): Promise<void> {
   const db = payload.db as Payload["db"] & {
     pool?: { connect: () => Promise<unknown> };
+    schema?: Record<string, unknown>;
   };
   if (!db.pool) return;
+
+  const tables = db.schema
+    ? Object.values(db.schema).flatMap((value) =>
+        is(value, PgTable) ? [getTableConfig(value)] : [],
+      )
+    : [];
+  const repairHash = createHash("sha256")
+    .update(`${REPAIR_VERSION}:${schemaFingerprint(tables)}`)
+    .digest("hex");
+
   const client = (await db.pool.connect()) as QueryClient;
   let cleared = 0;
   try {
+    if ((await readFingerprint(client, REPAIR_FINGERPRINT_KEY)) === repairHash) return;
+
     // Session lock, not a transaction lock, so each column can commit on its
     // own. One long transaction was rolling the whole cleanup back on Neon.
     await client.query(`SELECT pg_advisory_lock(hashtext('cms-repair-relationships'))`);
+    if ((await readFingerprint(client, REPAIR_FINGERPRINT_KEY)) === repairHash) return;
+
     const targets = await relationshipTargets(client);
     for (const [table, column, referencedTable] of targets) {
       await client.query("BEGIN");
@@ -951,6 +933,7 @@ async function repairRelationships(payload: Payload): Promise<void> {
         });
       }
     }
+    await writeFingerprint(client, REPAIR_FINGERPRINT_KEY, repairHash);
     if (cleared) {
       payload.logger.info({
         msg: `Cleared ${cleared} relationship ids that pointed at deleted clients, case studies, or media.`,

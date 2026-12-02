@@ -50,6 +50,10 @@ export const LocationPages: CollectionConfig = {
     description: "Location blueprint pages accessible at /locations/[slug].",
   },
   access: { read: () => true },
+  defaultPopulate: {
+    title: true,
+    slug: true,
+  },
   hooks: {
     beforeValidate: [ensureSlug, autofillBlueprintFields],
   },

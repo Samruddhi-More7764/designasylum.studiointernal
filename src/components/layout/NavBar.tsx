@@ -145,13 +145,23 @@ function useNavMode() {
       }, 320);
     };
 
+    let rafId = 0;
+    const scheduleRead = () => {
+      if (rafId) return;
+      rafId = window.requestAnimationFrame(() => {
+        rafId = 0;
+        read();
+      });
+    };
+
     read();
-    window.addEventListener("scroll", read, { passive: true });
-    window.addEventListener("resize", read);
+    window.addEventListener("scroll", scheduleRead, { passive: true });
+    window.addEventListener("resize", scheduleRead);
     return () => {
+      if (rafId) window.cancelAnimationFrame(rafId);
       window.clearTimeout(hold);
-      window.removeEventListener("scroll", read);
-      window.removeEventListener("resize", read);
+      window.removeEventListener("scroll", scheduleRead);
+      window.removeEventListener("resize", scheduleRead);
     };
   }, []);
 
@@ -186,8 +196,10 @@ export function NavBar() {
   useEffect(() => {
     let last = window.scrollY;
     let travel = 0;
+    let rafId = 0;
 
-    const onScroll = () => {
+    const flush = () => {
+      rafId = 0;
       const y = window.scrollY;
       const delta = y - last;
       last = y;
@@ -211,8 +223,16 @@ export function NavBar() {
       else if (travel < -24) setHidden(false);
     };
 
+    const onScroll = () => {
+      if (rafId) return;
+      rafId = window.requestAnimationFrame(flush);
+    };
+
     window.addEventListener("scroll", onScroll, { passive: true });
-    return () => window.removeEventListener("scroll", onScroll);
+    return () => {
+      if (rafId) window.cancelAnimationFrame(rafId);
+      window.removeEventListener("scroll", onScroll);
+    };
   }, []);
 
   useEffect(() => {

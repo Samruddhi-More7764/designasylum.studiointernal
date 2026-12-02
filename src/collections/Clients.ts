@@ -200,6 +200,18 @@ export const Clients: CollectionConfig = {
       "One record per brand. Hub = 2+ projects (library). Direct = one project, skip hub.",
   },
   access: { read: () => true },
+  defaultPopulate: {
+    name: true,
+    adminTitle: true,
+    slug: true,
+    projectType: true,
+    featuredStudy: true,
+    hero: {
+      image: true,
+      heading: true,
+      subheading: true,
+    },
+  },
   hooks: {
     beforeValidate: [ensureSlug, computeClientAdminTitle],
     beforeChange: [autoPopulatePlacements],

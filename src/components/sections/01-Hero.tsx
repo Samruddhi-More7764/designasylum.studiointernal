@@ -22,6 +22,8 @@ export function Hero() {
           alt=""
           fill
           priority
+          fetchPriority="high"
+          sizes="(max-width: 1470px) 100vw, 1470px"
           className="object-cover object-[center_35%] lg:object-center"
         />
       </div>

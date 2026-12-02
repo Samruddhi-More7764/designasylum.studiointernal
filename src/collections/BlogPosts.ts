@@ -47,6 +47,17 @@ export const BlogPosts: CollectionConfig = {
     description: "Create and edit complete blog articles with rich blocks, author, FAQs, and related posts.",
   },
   access: { read: () => true },
+  defaultPopulate: {
+    title: true,
+    slug: true,
+    date: true,
+    readTime: true,
+    category: true,
+    badge: true,
+    badgeIcon: true,
+    heroImage: true,
+    image: true,
+  },
   hooks: {
     beforeValidate: [ensureSlug, autofillBlogAuthor, autofillBlogRelated],
   },

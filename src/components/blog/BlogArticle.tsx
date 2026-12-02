@@ -65,7 +65,7 @@ function ArrowList({ items }: { items: { lead?: string; rest: string }[] }) {
   );
 }
 
-function BlockView({ block }: { block: ArticleBlock }) {
+function BlockView({ block, quoteAvatar }: { block: ArticleBlock; quoteAvatar?: string }) {
   switch (block.kind) {
     case "paragraphs":
       return (
@@ -131,7 +131,9 @@ function BlockView({ block }: { block: ArticleBlock }) {
             {block.quote}
           </blockquote>
           <figcaption className="flex items-center gap-2">
-            <Image src="/assets/images/blog/avatar.png" alt="" width={36} height={36} className="size-9 rounded-full object-cover" />
+            {quoteAvatar ? (
+              <Image src={quoteAvatar} alt="" width={36} height={36} className="size-9 rounded-full object-cover" />
+            ) : null}
             <span className="flex flex-col gap-1">
               <span className="font-satoshi text-[14px] leading-[1.2] font-medium tracking-[-0.5px] text-black capitalize">
                 {block.name}
@@ -269,7 +271,7 @@ export function BlogArticle({
                     <SplitHeading before={section.before} accent={section.accent ?? ""} after={section.after} />
                   </h2>
                   {section.blocks.map((block, index) => (
-                    <BlockView key={`${section.id}-${index}`} block={block} />
+                    <BlockView key={`${section.id}-${index}`} block={block} quoteAvatar={bylineAvatar} />
                   ))}
                 </article>
               ))}

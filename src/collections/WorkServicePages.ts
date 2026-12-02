@@ -50,6 +50,10 @@ export const WorkServicePages: CollectionConfig = {
     description: "Work service blueprint pages accessible at /work/[slug].",
   },
   access: { read: () => true },
+  defaultPopulate: {
+    title: true,
+    slug: true,
+  },
   hooks: {
     beforeValidate: [ensureSlug, autofillBlueprintFields],
   },

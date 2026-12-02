@@ -1,4 +1,6 @@
 import { cache } from "react";
+import { cmsCache } from "@/cms/cache";
+import { CMS_CACHE_TAGS } from "@/cms/revalidate";
 import { getPayloadClient } from "@/cms/getPayload";
 import { isVideoMedia, isVideoSrc } from "@/cms/media";
 import { storedImage } from "@/cms/storedImage";
@@ -82,15 +84,16 @@ const fallback: StudioContent = {
   people: studioTeam.people.map((person) => ({ ...person, href: "" })),
 };
 
-export const getStudioPage = cache(async (): Promise<StudioContent> => {
-  const payload = await getPayloadClient();
-  if (!payload) return fallback;
+const fetchStudioPage = cmsCache(
+  async (): Promise<StudioContent> => {
+    const payload = await getPayloadClient();
+    if (!payload) return fallback;
 
-  try {
-    const doc = (await payload.findGlobal({
-      slug: "studio-page" as "site-footer",
-      depth: 2,
-    })) as unknown as {
+    try {
+      const doc = (await payload.findGlobal({
+        slug: "studio-page" as "site-footer",
+        depth: 1,
+      })) as unknown as {
       breadcrumbCurrent?: string | null;
       headingBefore?: string | null;
       headingAccent?: string | null;
@@ -143,67 +146,83 @@ export const getStudioPage = cache(async (): Promise<StudioContent> => {
       })
       .filter((row): row is StudioChip => Boolean(row));
 
-    const projects = (
-      await Promise.all(
-        (doc.projects || []).map(async (row, index) => {
-          let linkedClient =
-            row?.client && typeof row.client === "object" ? row.client : null;
+    const rawProjects = doc.projects || [];
+    const missingClientIds: number[] = [];
+    for (const row of rawProjects) {
+      if (row?.client && typeof row.client !== "object") {
+        const numId = Number(row.client);
+        if (Number.isFinite(numId)) missingClientIds.push(numId);
+      }
+    }
 
-          if (!linkedClient && row?.client) {
-            const clientId =
-              typeof row.client === "object" && "id" in row.client
-                ? (row.client as { id?: unknown }).id
-                : row.client;
-            if (typeof clientId === "number" || (typeof clientId === "string" && /^\d+$/.test(clientId))) {
-              try {
-                const clientDoc = await payload.findByID({
-                  collection: "clients",
-                  id: Number(clientId),
-                  depth: 2,
-                });
-                if (clientDoc) linkedClient = clientDoc as unknown as typeof linkedClient;
-              } catch {}
-            }
+    const clientsById = new Map<string, Record<string, unknown>>();
+    if (missingClientIds.length) {
+      try {
+        const res = await payload.find({
+          collection: "clients",
+          where: { id: { in: Array.from(new Set(missingClientIds)) } },
+          limit: missingClientIds.length,
+          depth: 1,
+        });
+        for (const c of res.docs) {
+          clientsById.set(String(c.id), c as unknown as Record<string, unknown>);
+        }
+      } catch {}
+    }
+
+    const projects = rawProjects
+      .map((row, index) => {
+        let linkedClient =
+          row?.client && typeof row.client === "object" ? row.client : null;
+
+        if (!linkedClient && row?.client) {
+          const clientId =
+            typeof row.client === "object" && "id" in row.client
+              ? (row.client as { id?: unknown }).id
+              : row.client;
+          if (clientId != null) {
+            const cached = clientsById.get(String(clientId));
+            if (cached) linkedClient = cached as unknown as typeof linkedClient;
           }
+        }
 
-          const designed = fallback.projects[index];
-          const name = row?.name?.trim() || linkedClient?.name?.trim() || designed?.name || "";
-          if (!name) return null;
+        const designed = fallback.projects[index];
+        const name = row?.name?.trim() || linkedClient?.name?.trim() || designed?.name || "";
+        if (!name) return null;
 
-          const image = storedImage(
-            row?.image || linkedClient?.hero?.image,
-            designed?.image || studioProjects[0].image,
-          );
+        const image = storedImage(
+          row?.image || linkedClient?.hero?.image,
+          designed?.image || studioProjects[0].image,
+        );
 
-          const body =
-            row?.body?.trim() ||
-            (linkedClient?.hero as { description?: string })?.description?.trim() ||
-            designed?.body ||
-            "";
+        const body =
+          row?.body?.trim() ||
+          (linkedClient?.hero as { description?: string })?.description?.trim() ||
+          designed?.body ||
+          "";
 
-          let href = "";
-          if (linkedClient) {
-            href =
-              resolvedClientHref(linkedClient) ||
-              (linkedClient.slug ? `/clients/${linkedClient.slug}` : "");
-          }
-          if (!href && row?.href?.trim()) {
-            href = row.href.trim();
-          }
-          if (!href && designed?.href) {
-            href = designed.href;
-          }
+        let href = "";
+        if (linkedClient) {
+          href =
+            resolvedClientHref(linkedClient) ||
+            (linkedClient.slug ? `/clients/${linkedClient.slug}` : "");
+        }
+        if (!href && row?.href?.trim()) {
+          href = row.href.trim();
+        }
+        if (!href && designed?.href) {
+          href = designed.href;
+        }
 
-          return {
-            id: `studio-project-${index}`,
-            name,
-            body,
-            image,
-            href,
-          };
-        }),
-      )
-    ).filter((row): row is StudioProject => Boolean(row));
+        return {
+          id: `studio-project-${index}`,
+          name,
+          body,
+          image,
+          href,
+        };
+      })
+      .filter((row): row is StudioProject => Boolean(row));
 
     const captions = (rows: Array<{ caption?: string | null } | null> | null | undefined, designed: string[]) => {
       const next = (rows || [])
@@ -274,8 +293,13 @@ export const getStudioPage = cache(async (): Promise<StudioContent> => {
       teamAccent: text(doc.teamAccent, fallback.teamAccent),
       people: people.length ? people : fallback.people,
     };
-  } catch (error) {
-    console.warn("[cms] studio page fallback", error);
-    return fallback;
-  }
-});
+    } catch (error) {
+      console.warn("[cms] studio page fallback", error);
+      return fallback;
+    }
+  },
+  ["studio-page"],
+  [CMS_CACHE_TAGS.studio],
+);
+
+export const getStudioPage = cache(async () => fetchStudioPage());

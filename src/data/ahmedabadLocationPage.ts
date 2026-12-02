@@ -3,10 +3,7 @@ import type { FaqItem } from "@/data/faq";
 
 export const AHMEDABAD_PATH = "/locations/ahmedabad";
 
-export const ahmedabadBreadcrumbs = [
-  { label: "Home", href: "/" },
-  { label: "Locations", href: "/" },
-] as const;
+export const ahmedabadBreadcrumbs = [{ label: "Home", href: "/" }] as const;
 
 export const ahmedabadBreadcrumbCurrent = "Ahmedabad Web Design Agency";
 

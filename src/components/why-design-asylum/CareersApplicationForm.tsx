@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { useEffect, useRef, useState, type DragEvent, type FormEvent } from "react";
+import { useRef, useState, type DragEvent, type FormEvent } from "react";
 import { X } from "lucide-react";
 import { CountryCodeSelect } from "@/components/ui/CountryCodeSelect";
 import { CustomSelect } from "@/components/ui/CustomSelect";
@@ -9,13 +9,19 @@ import { FormSubmissionToast } from "@/components/ui/FormSubmissionToast";
 import { PillButton } from "@/components/ui/PillButton";
 import { SplitHeading } from "@/components/ui/SectionHeading";
 import { careersForm } from "@/data/whyDesignAsylumPage";
-import { submitContactLead } from "@/lib/submitContactLead";
+import {
+  validEmail,
+  validMobile,
+  validName,
+  validWebsite,
+} from "@/lib/formValidation";
 
 const inputClasses =
   "h-12 w-full rounded-lg bg-input-bg px-4 font-satoshi text-base font-normal text-black placeholder:text-black/50 outline-none";
 
 const errorClass = "font-satoshi text-[14px] leading-5 tracking-[-0.07px] text-[#cc1010]";
 
+const MAX_CV_BYTES = 10 * 1024 * 1024;
 const acceptedCv = new Set([
   "application/pdf",
   "application/msword",
@@ -33,34 +39,7 @@ type FieldErrors = Partial<{
 
 type CvUpload =
   | { status: "empty" }
-  | { status: "uploading"; file: File; progress: number }
   | { status: "done"; file: File };
-
-function validName(value: string) {
-  const name = value.trim();
-  return name.length >= 2 && /^[\p{L}][\p{L}\s.'’-]*$/u.test(name);
-}
-
-function validEmail(value: string) {
-  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim());
-}
-
-function validMobile(value: string) {
-  const digits = value.replace(/\D/g, "");
-  return digits.length >= 7 && digits.length <= 15;
-}
-
-function validWebsite(value: string) {
-  const raw = value.trim();
-  if (!raw) return false;
-  const withProtocol = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
-  try {
-    const url = new URL(withProtocol);
-    return url.hostname.includes(".");
-  } catch {
-    return false;
-  }
-}
 
 function acceptedFile(file: File) {
   if (acceptedCv.has(file.type)) return true;
@@ -76,7 +55,7 @@ function fieldErrors(data: FormData, cv: CvUpload): FieldErrors {
   const errors: FieldErrors = {};
   const name = String(data.get("fullName") ?? "");
   if (!name.trim()) errors.fullName = "Please enter your full name";
-  else if (!validName(name)) errors.fullName = "Please enter a valid name";
+  else if (!validName(name, true)) errors.fullName = "Please enter a valid name";
 
   const email = String(data.get("workEmail") ?? "");
   if (!email.trim()) errors.workEmail = "Please enter your email address";
@@ -84,7 +63,7 @@ function fieldErrors(data: FormData, cv: CvUpload): FieldErrors {
 
   const mobile = String(data.get("mobileNumber") ?? "");
   if (!mobile.trim()) errors.mobileNumber = "Please enter your mobile number";
-  else if (!validMobile(mobile)) errors.mobileNumber = "Please enter a valid mobile number";
+  else if (!validMobile(mobile, 7)) errors.mobileNumber = "Please enter a valid mobile number";
 
   if (!String(data.get("interest") ?? "").trim()) {
     errors.interest = "Please select your area of interest";
@@ -133,27 +112,6 @@ export function CareersApplicationForm({
   const cvRef = useRef<HTMLInputElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
 
-  const isCvUploading = cv.status === "uploading";
-  const uploadingCvFile = cv.status === "uploading" ? cv.file : null;
-
-  useEffect(() => {
-    if (!isCvUploading || !uploadingCvFile) return;
-    const file = uploadingCvFile;
-    const started = performance.now();
-    let frame = 0;
-    const tick = (now: number) => {
-      const progress = Math.min(100, Math.round(((now - started) / 1200) * 100));
-      if (progress >= 100) {
-        setCv({ status: "done", file });
-        return;
-      }
-      setCv({ status: "uploading", file, progress });
-      frame = requestAnimationFrame(tick);
-    };
-    frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
-  }, [isCvUploading, uploadingCvFile]);
-
   function clearField(name: keyof FieldErrors) {
     setStatus("idle");
     setMessage("");
@@ -166,8 +124,16 @@ export function CareersApplicationForm({
   }
 
   function takeFile(file: File | undefined) {
-    if (!file || !acceptedFile(file)) return;
-    setCv({ status: "uploading", file, progress: 0 });
+    if (!file) return;
+    if (!acceptedFile(file)) {
+      setErrors((current) => ({ ...current, cv: "Please upload a PDF or Word (.doc/.docx) file" }));
+      return;
+    }
+    if (file.size > MAX_CV_BYTES) {
+      setErrors((current) => ({ ...current, cv: "CV file must be 10 MB or smaller" }));
+      return;
+    }
+    setCv({ status: "done", file });
     clearField("cv");
   }
 
@@ -198,34 +164,34 @@ export function CareersApplicationForm({
       return;
     }
 
-    const portfolio = String(data.get("portfolio") ?? "").trim();
-    const about = String(data.get("about") ?? "").trim();
-    const file = cv.status === "done" ? cv.file : null;
-    const note = [
-      portfolio ? `Portfolio: ${portfolio}` : "",
-      file ? `CV: ${file.name}` : "",
-      about,
-    ]
-      .filter(Boolean)
-      .join("\n");
+    if (cv.status !== "done") return;
+
+    const payload = new FormData();
+    payload.set("fullName", String(data.get("fullName") ?? ""));
+    payload.set("workEmail", String(data.get("workEmail") ?? ""));
+    payload.set("countryCode", String(data.get("countryCode") ?? ""));
+    payload.set("mobileNumber", String(data.get("mobileNumber") ?? ""));
+    payload.set("interest", String(data.get("interest") ?? ""));
+    payload.set("portfolio", String(data.get("portfolio") ?? ""));
+    payload.set("about", String(data.get("about") ?? ""));
+    payload.set("cv", cv.file);
 
     setStatus("submitting");
     setMessage("");
 
     try {
-      const result = await submitContactLead({
-        fullName: data.get("fullName"),
-        workEmail: data.get("workEmail"),
-        countryCode: data.get("countryCode"),
-        mobileNumber: data.get("mobileNumber"),
-        companyType: data.get("interest"),
-        interest: data.get("interest"),
-        message: note,
+      const response = await fetch("/api/careers-application", {
+        method: "POST",
+        body: payload,
       });
+      const result = (await response.json().catch(() => ({}))) as {
+        ok?: boolean;
+        error?: string;
+      };
 
-      if (!result.ok) {
+      if (!response.ok || !result.ok) {
         setStatus("error");
-        setMessage(result.error || "Could not save your details. Please try again.");
+        setMessage(result.error || "Could not submit your application. Please try again.");
         return;
       }
 
@@ -238,7 +204,7 @@ export function CareersApplicationForm({
       setMessage("Thanks — we will be in touch.");
     } catch {
       setStatus("error");
-      setMessage("Could not save your details. Please try again.");
+      setMessage("Could not submit your application. Please try again.");
     }
   }
 
@@ -381,31 +347,20 @@ export function CareersApplicationForm({
                 />
               </label>
             ) : (
-              <div
-                className={`flex min-h-[90px] items-center gap-3 rounded-xl border border-dashed py-4 pr-3 pl-4 ${
-                  cv.status === "done"
-                    ? "border-[#02521f] bg-[rgba(15,159,68,0.05)]"
-                    : "border-[#181f1f] bg-white"
-                }`}
-              >
+              <div className="flex min-h-[90px] items-center gap-3 rounded-xl border border-dashed border-[#02521f] bg-[rgba(15,159,68,0.05)] py-4 pr-3 pl-4">
                 <PdfMark />
                 <div className="min-w-0 flex-1">
                   <p className="truncate font-satoshi text-[14px] font-medium tracking-[-0.07px] text-black lg:text-[16px] lg:tracking-[-0.08px]">
                     {cvFile?.name}
                   </p>
                   <p className="font-satoshi text-[12px] tracking-[-0.06px] text-black lg:text-[14px] lg:tracking-[-0.07px]">
-                    {cv.status === "uploading" ? `Uploading..${cv.progress}%` : formatSize(cv.file.size)}
+                    {formatSize(cv.file.size)}
                   </p>
-                  {cv.status === "uploading" ? (
-                    <div className="mt-2 h-1 w-full overflow-hidden rounded-full bg-black/15">
-                      <div className="h-full bg-[#FE5A28]" style={{ width: `${cv.progress}%` }} />
-                    </div>
-                  ) : null}
                 </div>
                 <button
                   type="button"
                   onClick={clearCv}
-                  aria-label={cv.status === "uploading" ? "Cancel upload" : "Remove file"}
+                  aria-label="Remove file"
                   className="flex size-6 shrink-0 items-center justify-center text-black"
                 >
                   <X className="size-6" strokeWidth={1.5} aria-hidden="true" />
@@ -437,7 +392,7 @@ export function CareersApplicationForm({
             variant="dark"
             size="lg"
             type="submit"
-            disabled={status === "submitting" || cv.status === "uploading"}
+            disabled={status === "submitting"}
             className="mx-auto h-11 w-[198px] justify-between !border-black !px-5 font-satoshi text-[14px] font-medium leading-4 tracking-normal disabled:opacity-50 lg:mx-0 lg:h-14 lg:w-full lg:max-w-[290px]"
           >
             {status === "submitting" ? "Sending" : "Submit"}

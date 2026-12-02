@@ -2,6 +2,11 @@ import { cache } from "react";
 import { getPayloadClient } from "@/cms/getPayload";
 import { storedImage } from "@/cms/storedImage";
 import {
+  distributeAssignedLogos,
+  resolveClientProjectHref,
+  type LinkedClient as BlueprintLinkedClient,
+} from "@/cms/blueprintPages";
+import {
   brandingProjects,
   relatedBlogs,
   type ArticleSection,
@@ -30,20 +35,6 @@ type CmsSection = {
     paragraphs?: TextRow[] | null;
   } | null> | null;
   pointers?: TextRow[] | null;
-};
-
-type LinkedClient = {
-  id?: string | number;
-  name?: string | null;
-  slug?: string | null;
-  hero?: { image?: unknown; heading?: string | null; subheading?: string | null } | null;
-  adminTitle?: string | null;
-};
-
-type LinkedLogo = {
-  id?: string | number;
-  name?: string | null;
-  image?: unknown;
 };
 
 type LinkedBlogPost = {
@@ -157,16 +148,52 @@ function createFallbackLocation(slug: string, title?: string): LocationPageConte
   };
 }
 
+function createNeutralFallbackLocation(slug: string, title?: string): LocationPageContent {
+  const locationName = title || slug.charAt(0).toUpperCase() + slug.slice(1);
+  return {
+    title: locationName,
+    slug,
+    breadcrumbCurrent: locationName,
+    heroTitle: `Web Design & Branding in ${locationName}`,
+    heroIntro: "",
+    heroImage: defaultHeroImage,
+    clientsBefore: "Design projects for ",
+    clientsAccent: locationName,
+    clientsAfter: " brands",
+    clientTabs: [],
+    projects: [],
+    calloutBefore: "",
+    calloutAccent: "",
+    calloutAfter: "",
+    calloutBody: "",
+    logos: null,
+    lead: "",
+    sections: [],
+    faqs: [],
+    relatedBefore: "",
+    relatedAccent: "Related ",
+    relatedAfter: "blogs",
+    relatedBlogs: [],
+  };
+}
+
 export const getLocationPageBySlug = cache(
   async (slug: string): Promise<LocationPageContent | null> => {
     const cleanSlug = slug.replace(/^\/+|\/+$/g, "").trim().toLowerCase();
+    if (!cleanSlug) return null;
+    const isAhmedabad = cleanSlug === "ahmedabad";
     const payload = await getPayloadClient();
 
     if (payload) {
       try {
         const found = await payload.find({
-          collection: "location-pages" as "users",
-          where: { slug: { equals: cleanSlug } },
+          collection: "location-pages",
+          where: {
+            or: [
+              { slug: { equals: cleanSlug } },
+              { slug: { equals: `/${cleanSlug}` } },
+            ],
+          },
           limit: 1,
           depth: 2,
         });
@@ -184,7 +211,7 @@ export const getLocationPageBySlug = cache(
             clientsAfter?: string | null;
             clientTabs?: Array<{ tabId?: string | null; label?: string | null } | null> | null;
             projects?: Array<{
-              client?: unknown;
+              client?: BlueprintLinkedClient | string | number | null;
               category?: string | null;
               order?: number | null;
               heading?: string | null;
@@ -199,7 +226,7 @@ export const getLocationPageBySlug = cache(
             calloutAfter?: string | null;
             calloutBody?: string | null;
             logos?: Array<{
-              clientLogo?: unknown;
+              clientLogo?: { name?: string; image?: unknown } | string | number | null;
               image?: unknown;
               name?: string | null;
               row?: string | null;
@@ -220,7 +247,9 @@ export const getLocationPageBySlug = cache(
             } | null> | null;
           };
 
-          const fallback = createFallbackLocation(cleanSlug, doc.title || undefined);
+          const fallback = isAhmedabad
+            ? createFallbackLocation(cleanSlug, doc.title || undefined)
+            : createNeutralFallbackLocation(cleanSlug, doc.title || undefined);
           const sections = sectionsFrom(doc.sections);
           const tabs = (doc.clientTabs || [])
             .map((tab) => ({
@@ -229,51 +258,79 @@ export const getLocationPageBySlug = cache(
             }))
             .filter((tab) => tab.id && tab.label);
 
-          const projects = (doc.projects || [])
-            .map((project, index) => {
-              const linkedClient =
-                project?.client && typeof project.client === "object"
-                  ? (project.client as LinkedClient)
-                  : null;
+          const projects = (
+            await Promise.all(
+              (doc.projects || []).map(async (project, index) => {
+                let linkedClient =
+                  project?.client && typeof project.client === "object"
+                    ? project.client
+                    : null;
 
-              const name =
-                project?.heading?.trim() ||
-                project?.name?.trim() ||
-                linkedClient?.name?.trim() ||
-                "";
-              const description =
-                project?.description?.trim() ||
-                linkedClient?.adminTitle?.trim() ||
-                linkedClient?.hero?.subheading?.trim() ||
-                linkedClient?.hero?.heading?.trim() ||
-                "";
-              const image = storedImage(
-                project?.image || linkedClient?.hero?.image,
-                brandingProjects[index]?.image || defaultHeroImage,
-              );
-              const cleanClientSlug = linkedClient?.slug
-                ? linkedClient.slug.replace(/^\/+|\/+$/g, "").trim()
-                : "";
-              const href =
-                project?.href?.trim() ||
-                (cleanClientSlug ? `/clients/${cleanClientSlug}` : "");
-              const tab =
-                project?.category?.trim() ||
-                project?.tab?.trim() ||
-                "location";
+                if (!linkedClient?.slug && project?.client) {
+                  const clientId =
+                    typeof project.client === "object"
+                      ? (project.client as { id?: string | number }).id
+                      : project.client;
+                  if (clientId) {
+                    try {
+                      const clientDoc = await payload.findByID({
+                        collection: "clients",
+                        id: clientId,
+                        depth: 2,
+                      });
+                      if (clientDoc) {
+                        linkedClient = clientDoc as unknown as BlueprintLinkedClient;
+                      }
+                    } catch {
+                      // ignore
+                    }
+                  }
+                }
 
-              return {
-                name,
-                description,
-                image,
-                href,
-                ctaText: "View",
-                key: `project-${index}`,
-                tab,
-                order: project?.order ?? index,
-              };
-            })
-            .filter((project) => project.name && project.description)
+                const name =
+                  project?.heading?.trim() ||
+                  project?.name?.trim() ||
+                  linkedClient?.name?.trim() ||
+                  "";
+                const description =
+                  project?.description?.trim() ||
+                  linkedClient?.adminTitle?.trim() ||
+                  linkedClient?.hero?.subheading?.trim() ||
+                  linkedClient?.hero?.heading?.trim() ||
+                  "";
+                if (!name || !description) return null;
+
+                const image = storedImage(
+                  project?.image || linkedClient?.hero?.image,
+                  isAhmedabad && brandingProjects[index]?.image
+                    ? brandingProjects[index].image
+                    : defaultHeroImage,
+                );
+                const href = await resolveClientProjectHref(
+                  payload,
+                  linkedClient,
+                  project?.href,
+                  "#",
+                );
+                const tab =
+                  project?.category?.trim() ||
+                  project?.tab?.trim() ||
+                  "location";
+
+                return {
+                  name,
+                  description,
+                  image,
+                  href,
+                  ctaText: "View",
+                  key: `project-${index}`,
+                  tab,
+                  order: project?.order ?? index,
+                };
+              }),
+            )
+          )
+            .filter((project): project is NonNullable<typeof project> => Boolean(project))
             .sort((a, b) => a.order - b.order);
 
           const faqs = (doc.faqs || [])
@@ -296,7 +353,7 @@ export const getLocationPageBySlug = cache(
                 : "";
               const href =
                 post?.href?.trim() ||
-                (cleanPostSlug ? `/blogs/${cleanPostSlug}` : "/");
+                (cleanPostSlug ? `/blogs/${cleanPostSlug}` : "#");
 
               return {
                 image: storedImage(
@@ -312,40 +369,8 @@ export const getLocationPageBySlug = cache(
             })
             .filter((post) => post.title);
 
-          const logos = (doc.logos || [])
-            .map((logo, index) => {
-              const linkedLogo =
-                logo?.clientLogo && typeof logo.clientLogo === "object"
-                  ? (logo.clientLogo as LinkedLogo)
-                  : null;
-
-              const name = logo?.name?.trim() || linkedLogo?.name?.trim() || "";
-              if (!name) return null;
-              return {
-                name,
-                image: storedImage(logo?.image || linkedLogo?.image, defaultHeroImage),
-                width: 160,
-                height: 48,
-                row: logo?.row === "2" ? "2" : logo?.row === "1" ? "1" : "",
-                index,
-              };
-            })
-            .filter((logo): logo is NonNullable<typeof logo> => Boolean(logo));
-
-          const assignedTop = logos.filter((logo) => logo.row === "1");
-          const assignedBottom = logos.filter((logo) => logo.row === "2");
-          const unassigned = logos.filter((logo) => !logo.row);
-          const toLogo = ({
-            name,
-            image,
-            width,
-            height,
-          }: {
-            name: string;
-            image: string;
-            width: number;
-            height: number;
-          }): ClientLogo => ({ name, image, width, height });
+          const distributed = distributeAssignedLogos(doc.logos);
+          const hasLogos = distributed.row1.length > 0 || distributed.row2.length > 0;
 
           return {
             metaTitle: (doc as Record<string, unknown>).metaTitle ? String((doc as Record<string, unknown>).metaTitle) : null,
@@ -367,15 +392,10 @@ export const getLocationPageBySlug = cache(
             calloutAccent: text(doc.calloutAccent, fallback.calloutAccent),
             calloutAfter: text(doc.calloutAfter, fallback.calloutAfter),
             calloutBody: text(doc.calloutBody, fallback.calloutBody),
-            logos: logos.length
-              ? {
-                  row1: [...assignedTop, ...unassigned.slice(0, 4)].map(toLogo),
-                  row2: [...assignedBottom, ...unassigned.slice(4)].map(toLogo),
-                }
-              : null,
+            logos: hasLogos ? distributed : null,
             lead: text(doc.lead, fallback.lead),
             sections: sections ?? fallback.sections,
-            faqs: faqs.length ? faqs : (cleanSlug === "ahmedabad" ? fallback.faqs : []),
+            faqs: faqs.length ? faqs : isAhmedabad ? fallback.faqs : [],
             relatedBefore: text(doc.relatedBefore, fallback.relatedBefore),
             relatedAccent: text(doc.relatedAccent, fallback.relatedAccent),
             relatedAfter: text(doc.relatedAfter, fallback.relatedAfter),
@@ -387,7 +407,7 @@ export const getLocationPageBySlug = cache(
       }
     }
 
-    if (cleanSlug === "ahmedabad") {
+    if (isAhmedabad) {
       return createFallbackLocation("ahmedabad", "Ahmedabad");
     }
 

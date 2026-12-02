@@ -19,20 +19,37 @@ interface ClockParts {
   offset: string;
 }
 
+const formatterCache = new Map<
+  string,
+  { time: Intl.DateTimeFormat; offset: Intl.DateTimeFormat }
+>();
+
+function getFormatters(timeZone: string) {
+  let entry = formatterCache.get(timeZone);
+  if (!entry) {
+    entry = {
+      time: new Intl.DateTimeFormat("en-US", {
+        timeZone,
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: true,
+      }),
+      offset: new Intl.DateTimeFormat("en-US", {
+        timeZone,
+        timeZoneName: "shortOffset",
+      }),
+    };
+    formatterCache.set(timeZone, entry);
+  }
+  return entry;
+}
+
 function getClockParts(timeZone: string): ClockParts {
   const now = new Date();
+  const { time, offset } = getFormatters(timeZone);
 
-  const timeParts = new Intl.DateTimeFormat("en-US", {
-    timeZone,
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: true,
-  }).formatToParts(now);
-
-  const offsetParts = new Intl.DateTimeFormat("en-US", {
-    timeZone,
-    timeZoneName: "shortOffset",
-  }).formatToParts(now);
+  const timeParts = time.formatToParts(now);
+  const offsetParts = offset.formatToParts(now);
 
   return {
     hour: timeParts.find((p) => p.type === "hour")?.value.padStart(2, "0") ?? "--",
@@ -46,8 +63,16 @@ function getClockParts(timeZone: string): ClockParts {
 }
 
 function subscribe(onTick: () => void) {
-  const id = setInterval(onTick, 1000);
-  return () => clearInterval(id);
+  let timer: ReturnType<typeof setTimeout>;
+  const scheduleNext = () => {
+    const msToNextMinute = 60000 - (Date.now() % 60000) + 50;
+    timer = setTimeout(() => {
+      onTick();
+      scheduleNext();
+    }, msToNextMinute);
+  };
+  scheduleNext();
+  return () => clearTimeout(timer);
 }
 
 /**

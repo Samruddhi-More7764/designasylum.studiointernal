@@ -3,10 +3,7 @@ import type { FaqItem } from "@/data/faq";
 
 export const MANUFACTURING_PATH = "/industries/manufacturing";
 
-export const manufacturingBreadcrumbs = [
-  { label: "Home", href: "/" },
-  { label: "Industries", href: "/" },
-] as const;
+export const manufacturingBreadcrumbs = [{ label: "Home", href: "/" }] as const;
 
 export const manufacturingBreadcrumbCurrent = "Manufacturing";
 

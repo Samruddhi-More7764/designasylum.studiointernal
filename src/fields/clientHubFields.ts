@@ -246,6 +246,21 @@ export const clientHubFields: Field[] = [
         fields: [
           { name: "name", type: "text", required: true },
           { name: "role", type: "text", required: true },
+          {
+            name: "member",
+            type: "relationship",
+            relationTo: "team-members",
+            admin: {
+              description: "Optional link to a team member profile (/team/[slug]).",
+            },
+          },
+          {
+            name: "href",
+            type: "text",
+            admin: {
+              description: "Optional profile link override for the Read More button.",
+            },
+          },
           { name: "photo", type: "group", fields: cmsImageFields },
         ],
       },

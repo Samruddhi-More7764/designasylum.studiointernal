@@ -14,7 +14,7 @@ import { getFooter } from "@/cms/content";
 import { getLocationPageBySlug, getAllLocationSlugs } from "@/cms/locationPages";
 import { buildMetadata } from "@/cms/seo";
 
-export const revalidate = 120;
+export const revalidate = 3600;
 
 type Props = {
   params: Promise<{ slug: string }>;
@@ -63,49 +63,55 @@ export default async function DynamicLocationPage({ params }: Props) {
         <ServiceResourceHero
           title={page.heroTitle}
           intro={page.heroIntro}
-          crumbs={[{ label: "Locations", href: "/locations/ahmedabad" }]}
+          crumbs={[{ label: "Home", href: "/" }]}
           current={page.breadcrumbCurrent}
           imageSrc={page.heroImage}
           showActions={false}
         />
-        <ClientBrandingSection
-          flushTop
-          headingBefore={page.clientsBefore}
-          headingAccent={page.clientsAccent}
-          headingAfter={page.clientsAfter}
-          tabs={page.clientTabs}
-          projects={page.projects}
-        />
-        <LocationCallout
-          before={page.calloutBefore}
-          accent={page.calloutAccent}
-          after={page.calloutAfter}
-          body={page.calloutBody}
-        />
+        {page.projects.length > 0 && (
+          <ClientBrandingSection
+            flushTop
+            headingBefore={page.clientsBefore}
+            headingAccent={page.clientsAccent}
+            headingAfter={page.clientsAfter}
+            tabs={page.clientTabs}
+            projects={page.projects}
+          />
+        )}
+        {(page.calloutBody || page.calloutBefore || page.calloutAccent || page.calloutAfter) && (
+          <LocationCallout
+            before={page.calloutBefore}
+            accent={page.calloutAccent}
+            after={page.calloutAfter}
+            body={page.calloutBody}
+          />
+        )}
         {page.logos ? (
           <LogoMarquee placement="location" logos={page.logos} />
         ) : (
           <LogoMarquee placement="location" />
         )}
-        <BrandingAgencyArticle
-          lead={page.lead}
-          sections={page.sections}
-          toc={page.sections.map((section) => ({
-            id: section.id,
-            label: section.tocLabel,
-          }))}
-        />
+        {(page.lead || page.sections.length > 0) && (
+          <BrandingAgencyArticle
+            lead={page.lead}
+            sections={page.sections}
+            toc={page.sections.map((section) => ({
+              id: section.id,
+              label: section.tocLabel,
+            }))}
+          />
+        )}
         {page.faqs && page.faqs.length > 0 ? (
           <FAQ items={page.faqs} heading="FAQs" showCta={false} />
         ) : null}
-        <RelatedBlogs
-          heading={
-            <>
+        {page.relatedBlogs.length > 0 && (
+          <RelatedBlogs
+            heading={
               <SplitHeading before={page.relatedBefore} accent={page.relatedAccent} after={page.relatedAfter} />
-            </>
-          }
-          posts={page.relatedBlogs}
-        />
+            }
+            posts={page.relatedBlogs}
+          />
+        )}
       </main>
       <Footer columns={footer.columns} aiLinks={footer.aiLinks} />
     </>

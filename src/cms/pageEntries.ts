@@ -112,7 +112,7 @@ export function pageEntries(): PageEntry[] {
       slug: "faq-detail",
       data: {
         slug: detail.slug,
-        breadcrumbCurrent: "Sevenloop Brand Website Redesign",
+        breadcrumbCurrent: "Defense-Tech Branding",
         question: detail.question,
         lead: detail.lead,
         sections: detail.sections.map((section) => ({

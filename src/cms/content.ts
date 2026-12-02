@@ -1,6 +1,8 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { cache } from "react";
+import { cmsCache } from "@/cms/cache";
+import { CMS_CACHE_TAGS } from "@/cms/revalidate";
 import { getPayloadClient } from "@/cms/getPayload";
 import { isVideoMedia, isVideoSrc, publicBlobUrl, resolveMediaAlt, resolveMediaUrl } from "@/cms/media";
 import type { ClientHubNavItem } from "@/cms/types";
@@ -430,138 +432,129 @@ export function logosToLayouts(logos: ClientLogo[]) {
   };
 }
 
-export const getFeaturedProjects = cache(async (): Promise<FeaturedProject[]> => {
-  const payload = await getPayloadClient();
-  if (!payload) return fallbackProjects;
+const fetchFeaturedProjects = cmsCache(
+  async (): Promise<FeaturedProject[]> => {
+    const payload = await getPayloadClient();
+    if (!payload) return fallbackProjects;
 
-  try {
-    const result = await payload.find({
-      collection: "featured-projects",
-      sort: "order",
-      limit: 100,
-      depth: 2,
-    });
-    if (!result.docs.length) return fallbackProjects;
-    const mapped = (
-      await Promise.all(
-        result.docs.map(async (doc, index) => {
-          const src =
-            safeMediaUrl(doc.image) ||
-            fallbackProjects[index % fallbackProjects.length]?.image ||
-            fallbackProjects[0].image;
-          return {
-            name: String(doc.name),
-            description: String(doc.description),
-            metric: String(doc.metric || ""),
-            metricLabel: String(doc.metricLabel || ""),
-            image: src,
-            alt: String(doc.alt || resolveMediaAlt(doc.image) || `${doc.name} preview`),
-            href: await hrefFromClientField(
-              payload,
-              doc.client,
-              "/clients/sevenloop",
-            ),
-          };
-        }),
-      )
-    ).filter((row): row is FeaturedProject => Boolean(row));
-    return mapped.length ? mapped : fallbackProjects;
-  } catch (error) {
-    console.warn("[cms] featured projects fallback", error);
-    return fallbackProjects;
-  }
-});
+    try {
+      const result = await payload.find({
+        collection: "featured-projects",
+        sort: "order",
+        limit: 100,
+        depth: 1,
+      });
+      if (!result.docs.length) return fallbackProjects;
+      const mapped = (
+        await Promise.all(
+          result.docs.map(async (doc, index) => {
+            const src =
+              safeMediaUrl(doc.image) ||
+              fallbackProjects[index % fallbackProjects.length]?.image ||
+              fallbackProjects[0].image;
+            return {
+              name: String(doc.name),
+              description: String(doc.description),
+              metric: String(doc.metric || ""),
+              metricLabel: String(doc.metricLabel || ""),
+              image: src,
+              alt: String(doc.alt || resolveMediaAlt(doc.image) || `${doc.name} preview`),
+              href: await hrefFromClientField(payload, doc.client, "#"),
+            };
+          }),
+        )
+      ).filter((row): row is FeaturedProject => Boolean(row));
+      return mapped.length ? mapped : fallbackProjects;
+    } catch (error) {
+      console.warn("[cms] featured projects fallback", error);
+      return fallbackProjects;
+    }
+  },
+  ["featured-projects"],
+  [CMS_CACHE_TAGS.home],
+);
 
-export const getPortfolioItems = cache(async (): Promise<PortfolioItem[]> => {
-  const payload = await getPayloadClient();
-  if (!payload) return fallbackPortfolio;
+export const getFeaturedProjects = cache(async () => fetchFeaturedProjects());
 
-  try {
-    const result = await payload.find({
-      collection: "portfolio-items",
-      sort: "order",
-      limit: 100,
-      depth: 2,
-    });
-    if (!result.docs.length) return fallbackPortfolio;
-    const mapped = (
-      await Promise.all(
-        result.docs.map(async (doc, index) => {
-          const src =
-            safeMediaUrl(doc.image) ||
-            fallbackPortfolio[index % fallbackPortfolio.length]?.image ||
-            fallbackPortfolio[0].image;
-          return {
-            name: String(doc.name),
-            category: String(doc.category || "Brand Strategy"),
-            image: src,
-            alt: String(doc.alt || resolveMediaAlt(doc.image) || `${doc.name} visual`),
-            href: await hrefFromClientField(
-              payload,
-              doc.client,
-              "/clients/sevenloop",
-            ),
-          };
-        }),
-      )
-    ).filter((row): row is PortfolioItem => Boolean(row));
+const fetchPortfolioItems = cmsCache(
+  async (): Promise<PortfolioItem[]> => {
+    const payload = await getPayloadClient();
+    if (!payload) return fallbackPortfolio;
 
-    return mapped.length ? mapped : fallbackPortfolio;
-  } catch (error) {
-    console.warn("[cms] portfolio fallback", error);
-    return fallbackPortfolio;
-  }
-});
+    try {
+      const result = await payload.find({
+        collection: "portfolio-items",
+        sort: "order",
+        limit: 100,
+        depth: 1,
+      });
+      if (!result.docs.length) return fallbackPortfolio;
+      const mapped = (
+        await Promise.all(
+          result.docs.map(async (doc, index) => {
+            const src =
+              safeMediaUrl(doc.image) ||
+              fallbackPortfolio[index % fallbackPortfolio.length]?.image ||
+              fallbackPortfolio[0].image;
+            return {
+              name: String(doc.name),
+              category: String(doc.category || "Brand Strategy"),
+              image: src,
+              alt: String(doc.alt || resolveMediaAlt(doc.image) || `${doc.name} visual`),
+              href: await hrefFromClientField(payload, doc.client, "#"),
+            };
+          }),
+        )
+      ).filter((row): row is PortfolioItem => Boolean(row));
 
-export const getPainPoints = cache(async (): Promise<PainPoint[]> => {
-  const payload = await getPayloadClient();
-  if (!payload) return fallbackPainPoints;
+      return mapped.length ? mapped : fallbackPortfolio;
+    } catch (error) {
+      console.warn("[cms] portfolio fallback", error);
+      return fallbackPortfolio;
+    }
+  },
+  ["portfolio-items"],
+  [CMS_CACHE_TAGS.home],
+);
 
-  try {
-    const result = await payload.find({
-      collection: "pain-points",
-      sort: "order",
-      limit: 100,
-      depth: 2,
-    });
-    if (!result.docs.length) return fallbackPainPoints;
-    return Promise.all(
-      result.docs.map(async (doc) => ({
-        tag: String(doc.tag),
-        quote: String(doc.quote),
-        resolution: String(doc.resolution),
-        href: await hrefFromClientField(
-          payload,
-          doc.client,
-          "/clients/sevenloop",
-        ),
-      })),
-    );
-  } catch (error) {
-    console.warn("[cms] pain points fallback", error);
-    return fallbackPainPoints;
-  }
-});
+export const getPortfolioItems = cache(async () => fetchPortfolioItems());
 
-export const getClientLogoLayouts = cache(async () => {
-  const payload = await getPayloadClient();
-  if (!payload) {
-    return {
-      logos: fallbackLogos,
-      marqueeRow1: fallbackMarquee1,
-      marqueeRow2: fallbackMarquee2,
-      clientsGridRows: fallbackGridRows,
-    };
-  }
+const fetchPainPoints = cmsCache(
+  async (): Promise<PainPoint[]> => {
+    const payload = await getPayloadClient();
+    if (!payload) return fallbackPainPoints;
 
-  try {
-    const result = await payload.find({
-      collection: "client-logos",
-      sort: "order",
-      limit: 100,
-      depth: 1,
-    });
-    if (!result.docs.length) {
+    try {
+      const result = await payload.find({
+        collection: "pain-points",
+        sort: "order",
+        limit: 100,
+        depth: 1,
+      });
+      if (!result.docs.length) return fallbackPainPoints;
+      return Promise.all(
+        result.docs.map(async (doc) => ({
+          tag: String(doc.tag),
+          quote: String(doc.quote),
+          resolution: String(doc.resolution),
+          href: await hrefFromClientField(payload, doc.client, "#"),
+        })),
+      );
+    } catch (error) {
+      console.warn("[cms] pain points fallback", error);
+      return fallbackPainPoints;
+    }
+  },
+  ["pain-points"],
+  [CMS_CACHE_TAGS.home],
+);
+
+export const getPainPoints = cache(async () => fetchPainPoints());
+
+const fetchClientLogoLayouts = cmsCache(
+  async () => {
+    const payload = await getPayloadClient();
+    if (!payload) {
       return {
         logos: fallbackLogos,
         marqueeRow1: fallbackMarquee1,
@@ -569,19 +562,45 @@ export const getClientLogoLayouts = cache(async () => {
         clientsGridRows: fallbackGridRows,
       };
     }
-    const logos = result.docs
-      .map((doc) => {
-        const src = safeMediaUrl(doc.image);
-        if (!src) return null;
+
+    try {
+      const result = await payload.find({
+        collection: "client-logos",
+        sort: "order",
+        limit: 100,
+        depth: 1,
+      });
+      if (!result.docs.length) {
         return {
-          name: String(doc.name),
-          image: src,
-          width: Number((doc as unknown as { width?: unknown }).width) || 192,
-          height: Number((doc as unknown as { height?: unknown }).height) || 49,
+          logos: fallbackLogos,
+          marqueeRow1: fallbackMarquee1,
+          marqueeRow2: fallbackMarquee2,
+          clientsGridRows: fallbackGridRows,
         };
-      })
-      .filter((row): row is ClientLogo => Boolean(row));
-    if (!logos.length) {
+      }
+      const logos = result.docs
+        .map((doc) => {
+          const src = safeMediaUrl(doc.image);
+          if (!src) return null;
+          return {
+            name: String(doc.name),
+            image: src,
+            width: Number((doc as unknown as { width?: unknown }).width) || 192,
+            height: Number((doc as unknown as { height?: unknown }).height) || 49,
+          };
+        })
+        .filter((row): row is ClientLogo => Boolean(row));
+      if (!logos.length) {
+        return {
+          logos: fallbackLogos,
+          marqueeRow1: fallbackMarquee1,
+          marqueeRow2: fallbackMarquee2,
+          clientsGridRows: fallbackGridRows,
+        };
+      }
+      return logosToLayouts(logos);
+    } catch (error) {
+      console.warn("[cms] logos fallback", error);
       return {
         logos: fallbackLogos,
         marqueeRow1: fallbackMarquee1,
@@ -589,17 +608,12 @@ export const getClientLogoLayouts = cache(async () => {
         clientsGridRows: fallbackGridRows,
       };
     }
-    return logosToLayouts(logos);
-  } catch (error) {
-    console.warn("[cms] logos fallback", error);
-    return {
-      logos: fallbackLogos,
-      marqueeRow1: fallbackMarquee1,
-      marqueeRow2: fallbackMarquee2,
-      clientsGridRows: fallbackGridRows,
-    };
-  }
-});
+  },
+  ["client-logos"],
+  [CMS_CACHE_TAGS.home],
+);
+
+export const getClientLogoLayouts = cache(async () => fetchClientLogoLayouts());
 
 export interface ReturningClientCard {
   name: string;
@@ -628,200 +642,219 @@ const fallbackReturningGridRows: ReturningClientCard[][] = fallbackGridRows.map(
     })),
 );
 
-export const getClientsGridData = cache(async (): Promise<ClientsGridData> => {
-  const defaultData: ClientsGridData = {
-    heading: "8 in 10 clients come back for more.",
-    subheading:
-      "Once people work with us, they tend to keep working with us. The number we’re quietly proud of.",
-    rows: fallbackReturningGridRows,
-  };
-
-  const payload = await getPayloadClient();
-  if (!payload) return defaultData;
-
-  try {
-    const doc = (await payload.findGlobal({
-      slug: "clients-grid" as never,
-      depth: 2,
-    })) as unknown as {
-      heading?: string;
-      subheading?: string;
-      cards?: Array<{
-        logo?: unknown;
-        count?: number;
-        customDescription?: string;
-      }>;
+const fetchClientsGridData = cmsCache(
+  async (): Promise<ClientsGridData> => {
+    const defaultData: ClientsGridData = {
+      heading: "8 in 10 clients come back for more.",
+      subheading:
+        "Once people work with us, they tend to keep working with us. The number we’re quietly proud of.",
+      rows: fallbackReturningGridRows,
     };
 
-    if (!doc) return defaultData;
+    const payload = await getPayloadClient();
+    if (!payload) return defaultData;
 
-    const heading = doc.heading?.trim() || defaultData.heading;
-    const subheading = doc.subheading?.trim() || defaultData.subheading;
+    try {
+      const doc = (await payload.findGlobal({
+        slug: "clients-grid" as never,
+        depth: 2,
+      })) as unknown as {
+        heading?: string;
+        subheading?: string;
+        cards?: Array<{
+          logo?: unknown;
+          count?: number;
+          customDescription?: string;
+        }>;
+      };
 
-    const rawCards = Array.isArray(doc.cards) ? doc.cards : [];
-    const validCards: ReturningClientCard[] = [];
+      if (!doc) return defaultData;
 
-    for (const card of rawCards) {
-      if (!card || !card.logo) continue;
-      const logoDoc = (
-        typeof card.logo === "object" ? card.logo : null
-      ) as {
-        name?: string;
-        image?: unknown;
-        width?: number;
-        height?: number;
-      } | null;
+      const heading = doc.heading?.trim() || defaultData.heading;
+      const subheading = doc.subheading?.trim() || defaultData.subheading;
 
-      if (!logoDoc) continue;
-      const imageSrc = safeMediaUrl(logoDoc.image);
-      if (!imageSrc) continue;
+      const rawCards = Array.isArray(doc.cards) ? doc.cards : [];
+      const validCards: ReturningClientCard[] = [];
 
-      const count =
-        typeof card.count === "number" && !isNaN(card.count) ? card.count : 4;
-      const description =
-        typeof card.customDescription === "string" && card.customDescription.trim()
-          ? card.customDescription.trim()
-          : `${count} & Counting`;
+      for (const card of rawCards) {
+        if (!card || !card.logo) continue;
+        const logoDoc = (
+          typeof card.logo === "object" ? card.logo : null
+        ) as {
+          name?: string;
+          image?: unknown;
+          width?: number;
+          height?: number;
+        } | null;
 
-      validCards.push({
-        name: String(logoDoc.name || "Client"),
-        image: imageSrc,
-        width: Number(logoDoc.width) || 192,
-        height: Number(logoDoc.height) || 49,
-        count,
-        description,
+        if (!logoDoc) continue;
+        const imageSrc = safeMediaUrl(logoDoc.image);
+        if (!imageSrc) continue;
+
+        const count =
+          typeof card.count === "number" && !isNaN(card.count) ? card.count : 4;
+        const description =
+          typeof card.customDescription === "string" && card.customDescription.trim()
+            ? card.customDescription.trim()
+            : `${count} & Counting`;
+
+        validCards.push({
+          name: String(logoDoc.name || "Client"),
+          image: imageSrc,
+          width: Number(logoDoc.width) || 192,
+          height: Number(logoDoc.height) || 49,
+          count,
+          description,
+        });
+      }
+
+      if (!validCards.length) {
+        return { heading, subheading, rows: fallbackReturningGridRows };
+      }
+
+      const rows: ReturningClientCard[][] = [];
+      for (let i = 0; i < validCards.length; i += 4) {
+        rows.push(validCards.slice(i, i + 4));
+      }
+
+      return {
+        heading,
+        subheading,
+        rows,
+      };
+    } catch (error) {
+      console.warn("[cms] clients-grid fallback", error);
+      return defaultData;
+    }
+  },
+  ["clients-grid"],
+  [CMS_CACHE_TAGS.home],
+);
+
+export const getClientsGridData = cache(async () => fetchClientsGridData());
+
+const fetchHomepageCaseStudies = cmsCache(
+  async (): Promise<CaseStudy[]> => {
+    const payload = await getPayloadClient();
+    if (!payload) return fallbackCaseStudies;
+
+    try {
+      const result = await payload.find({
+        collection: "homepage-case-studies",
+        sort: "order",
+        limit: 100,
+        depth: 2,
       });
+      if (!result.docs.length) return fallbackCaseStudies;
+      return Promise.all(
+        result.docs.map(async (doc) => {
+          let href = "#";
+          if (doc.caseStudy) {
+            href = await hrefFromStudyField(payload, doc.caseStudy, "#");
+          } else if ((doc as { client?: unknown }).client) {
+            href = await hrefFromClientField(
+              payload,
+              (doc as { client?: unknown }).client,
+              "#",
+            );
+          }
+          return {
+            number: String(doc.number),
+            name: String(doc.name),
+            description: String(doc.description),
+            tags: labels(doc.tags as LabelRow[]),
+            href,
+          };
+        }),
+      );
+    } catch (error) {
+      console.warn("[cms] homepage case studies fallback", error);
+      return fallbackCaseStudies;
     }
+  },
+  ["homepage-case-studies"],
+  [CMS_CACHE_TAGS.home],
+);
 
-    if (!validCards.length) {
-      return { heading, subheading, rows: fallbackReturningGridRows };
-    }
+export const getHomepageCaseStudies = cache(async () => fetchHomepageCaseStudies());
 
-    const rows: ReturningClientCard[][] = [];
-    for (let i = 0; i < validCards.length; i += 4) {
-      rows.push(validCards.slice(i, i + 4));
-    }
+const fetchTestimonials = cmsCache(
+  async (): Promise<Testimonial[]> => {
+    const payload = await getPayloadClient();
+    if (!payload) return fallbackTestimonials;
 
-    return {
-      heading,
-      subheading,
-      rows,
-    };
-  } catch (error) {
-    console.warn("[cms] clients-grid fallback", error);
-    return defaultData;
-  }
-});
-
-export const getHomepageCaseStudies = cache(async (): Promise<CaseStudy[]> => {
-  const payload = await getPayloadClient();
-  if (!payload) return fallbackCaseStudies;
-
-  try {
-    const result = await payload.find({
-      collection: "homepage-case-studies",
-      sort: "order",
-      limit: 100,
-      depth: 2,
-    });
-    if (!result.docs.length) return fallbackCaseStudies;
-    return Promise.all(
-      result.docs.map(async (doc) => {
-        let href = "/clients/sevenloop/case-study";
-        if (doc.caseStudy) {
-          href = await hrefFromStudyField(
-            payload,
-            doc.caseStudy,
-            "/clients/sevenloop/case-study",
-          );
-        } else if ((doc as { client?: unknown }).client) {
-          href = await hrefFromClientField(
-            payload,
-            (doc as { client?: unknown }).client,
-            "/clients/sevenloop",
-          );
-        }
-        return {
-          number: String(doc.number),
-          name: String(doc.name),
-          description: String(doc.description),
-          tags: labels(doc.tags as LabelRow[]),
-          href,
-        };
-      }),
-    );
-
-  } catch (error) {
-    console.warn("[cms] homepage case studies fallback", error);
-    return fallbackCaseStudies;
-  }
-});
-
-export const getTestimonials = cache(async (): Promise<Testimonial[]> => {
-  const payload = await getPayloadClient();
-  if (!payload) return fallbackTestimonials;
-
-  try {
-    const result = await payload.find({
-      collection: "testimonials",
-      sort: "order",
-      limit: 100,
-      depth: 1,
-    });
-    if (!result.docs.length) return fallbackTestimonials;
-    const mapped: Testimonial[] = [];
-    for (const doc of result.docs) {
-      const imageUrl = safeMediaUrl(doc.image);
-      const videoUrl = safeMediaUrl(doc.video);
-      const imageIsVideo = isVideoMedia(doc.image) || isVideoSrc(imageUrl);
-      const video = videoUrl || (imageIsVideo ? imageUrl : null);
-      const poster = imageIsVideo ? null : imageUrl;
-      if (!video && !poster) continue;
-      const designation = doc.designation?.trim();
-      mapped.push({
-        image: poster || "",
-        alt: String(doc.alt || resolveMediaAlt(doc.image) || ""),
-        ...(designation ? { designation } : {}),
-        ...(doc.quote ? { quote: String(doc.quote) } : {}),
-        ...(video ? { video } : {}),
-        width: Number((doc as unknown as { width?: unknown }).width) || 320,
-        height: Number((doc as unknown as { height?: unknown }).height) || 320,
+    try {
+      const result = await payload.find({
+        collection: "testimonials",
+        sort: "order",
+        limit: 100,
+        depth: 1,
       });
+      if (!result.docs.length) return fallbackTestimonials;
+      const mapped: Testimonial[] = [];
+      for (const doc of result.docs) {
+        const imageUrl = safeMediaUrl(doc.image);
+        const videoUrl = safeMediaUrl(doc.video);
+        const imageIsVideo = isVideoMedia(doc.image) || isVideoSrc(imageUrl);
+        const video = videoUrl || (imageIsVideo ? imageUrl : null);
+        const poster = imageIsVideo ? null : imageUrl;
+        if (!video && !poster) continue;
+        const designation = doc.designation?.trim();
+        mapped.push({
+          image: poster || "",
+          alt: String(doc.alt || resolveMediaAlt(doc.image) || ""),
+          ...(designation ? { designation } : {}),
+          ...(doc.quote ? { quote: String(doc.quote) } : {}),
+          ...(video ? { video } : {}),
+          width: Number((doc as unknown as { width?: unknown }).width) || 320,
+          height: Number((doc as unknown as { height?: unknown }).height) || 320,
+        });
+      }
+      // The second card often has no stored quote. Show the third card's
+      // caption under it so the row is complete, without writing that quote back.
+      const sharedCaption = mapped[2]?.quote || fallbackTestimonials[2]?.quote;
+      if (mapped[1] && !mapped[1].quote && sharedCaption) {
+        mapped[1] = { ...mapped[1], quote: sharedCaption };
+      }
+      return mapped.length ? mapped : fallbackTestimonials;
+    } catch (error) {
+      console.warn("[cms] testimonials fallback", error);
+      return fallbackTestimonials;
     }
-    // The second card often has no stored quote. Show the third card's
-    // caption under it so the row is complete, without writing that quote back.
-    const sharedCaption = mapped[2]?.quote || fallbackTestimonials[2]?.quote;
-    if (mapped[1] && !mapped[1].quote && sharedCaption) {
-      mapped[1] = { ...mapped[1], quote: sharedCaption };
+  },
+  ["testimonials"],
+  [CMS_CACHE_TAGS.home],
+);
+
+export const getTestimonials = cache(async () => fetchTestimonials());
+
+const fetchFaqItems = cmsCache(
+  async (): Promise<FaqItem[]> => {
+    const payload = await getPayloadClient();
+    if (!payload) return fallbackFaq;
+
+    try {
+      const result = await payload.find({
+        collection: "faq-items",
+        sort: "createdAt",
+        limit: 100,
+        depth: 0,
+      });
+      if (!result.docs.length) return fallbackFaq;
+      return result.docs.map((doc) => ({
+        question: String(doc.question),
+        answer: doc.answer ? String(doc.answer) : undefined,
+      }));
+    } catch (error) {
+      console.warn("[cms] faq fallback", error);
+      return fallbackFaq;
     }
-    return mapped.length ? mapped : fallbackTestimonials;
-  } catch (error) {
-    console.warn("[cms] testimonials fallback", error);
-    return fallbackTestimonials;
-  }
-});
+  },
+  ["faq-items"],
+  [CMS_CACHE_TAGS.home, CMS_CACHE_TAGS.faq],
+);
 
-export const getFaqItems = cache(async (): Promise<FaqItem[]> => {
-  const payload = await getPayloadClient();
-  if (!payload) return fallbackFaq;
-
-  try {
-    const result = await payload.find({
-      collection: "faq-items",
-      sort: "createdAt",
-      limit: 100,
-      depth: 0,
-    });
-    if (!result.docs.length) return fallbackFaq;
-    return result.docs.map((doc) => ({
-      question: String(doc.question),
-      answer: doc.answer ? String(doc.answer) : undefined,
-    }));
-  } catch (error) {
-    console.warn("[cms] faq fallback", error);
-    return fallbackFaq;
-  }
-});
+export const getFaqItems = cache(async () => fetchFaqItems());
 
 export type FooterContent = {
   columns: FooterColumn[];
@@ -879,11 +912,167 @@ function slugifyLabel(label: string): string {
     .replace(/^-+|-+$/g, "");
 }
 
-async function resolveFooterLinks(
-  rows: FooterListRow[] | null | undefined,
+type FooterBatchMaps = {
+  industryById: Map<string, { title: string; slug: string }>;
+  industryByKey: Map<string, { title: string; slug: string }>;
+  serviceById: Map<string, { title: string; slug: string }>;
+  solutionById: Map<string, { title: string; slug: string }>;
+  workById: Map<string, { title: string; slug: string }>;
+};
+
+async function preloadFooterBatchMaps(
   payload: NonNullable<Awaited<ReturnType<typeof getPayloadClient>>>,
+  global: Partial<Record<(typeof FOOTER_LISTS)[keyof typeof FOOTER_LISTS], FooterListRow[] | null>>,
+): Promise<FooterBatchMaps> {
+  const maps: FooterBatchMaps = {
+    industryById: new Map(),
+    industryByKey: new Map(),
+    serviceById: new Map(),
+    solutionById: new Map(),
+    workById: new Map(),
+  };
+
+  const industryIds = new Set<string | number>();
+  const serviceIds = new Set<string | number>();
+  const solutionIds = new Set<string | number>();
+  const workIds = new Set<string | number>();
+  let needsAllIndustries = false;
+
+  for (const column of fallbackFooterColumns) {
+    const key = FOOTER_LISTS[column.title as keyof typeof FOOTER_LISTS];
+    if (!key) continue;
+    for (const row of global[key] || []) {
+      if (!resolvePageSlug(row?.industryPage) && row?.industryPage) {
+        const id = extractRelationId(row.industryPage);
+        if (id !== null) industryIds.add(id);
+      }
+      if (!resolvePageSlug(row?.industryPage) && key === "industries" && row?.label?.trim()) {
+        needsAllIndustries = true;
+      }
+      if (!resolvePageSlug(row?.servicePage) && row?.servicePage) {
+        const id = extractRelationId(row.servicePage);
+        if (id !== null) serviceIds.add(id);
+      }
+      if (!resolvePageSlug(row?.solutionPage) && row?.solutionPage) {
+        const id = extractRelationId(row.solutionPage);
+        if (id !== null) solutionIds.add(id);
+      }
+      if (!resolvePageSlug(row?.workServicePage) && row?.workServicePage) {
+        const id = extractRelationId(row.workServicePage);
+        if (id !== null) workIds.add(id);
+      }
+    }
+  }
+
+  const queries: Promise<void>[] = [];
+
+  if (needsAllIndustries) {
+    queries.push(
+      payload
+        .find({ collection: "industry-pages", limit: 200, depth: 0 })
+        .then((res) => {
+          for (const doc of res.docs) {
+            const entry = { title: doc.title || "", slug: cleanSlugPart(doc.slug) };
+            maps.industryById.set(String(doc.id), entry);
+            if (entry.slug) maps.industryByKey.set(entry.slug.toLowerCase(), entry);
+            if (entry.title) maps.industryByKey.set(entry.title.trim().toLowerCase(), entry);
+          }
+        })
+        .catch(() => undefined),
+    );
+  } else if (industryIds.size) {
+    queries.push(
+      payload
+        .find({
+          collection: "industry-pages",
+          where: { id: { in: Array.from(industryIds) } },
+          limit: industryIds.size,
+          depth: 0,
+        })
+        .then((res) => {
+          for (const doc of res.docs) {
+            maps.industryById.set(String(doc.id), {
+              title: doc.title || "",
+              slug: cleanSlugPart(doc.slug),
+            });
+          }
+        })
+        .catch(() => undefined),
+    );
+  }
+
+  if (serviceIds.size) {
+    queries.push(
+      payload
+        .find({
+          collection: "service-pages",
+          where: { id: { in: Array.from(serviceIds) } },
+          limit: serviceIds.size,
+          depth: 0,
+        })
+        .then((res) => {
+          for (const doc of res.docs) {
+            maps.serviceById.set(String(doc.id), {
+              title: doc.title || "",
+              slug: cleanSlugPart(doc.slug),
+            });
+          }
+        })
+        .catch(() => undefined),
+    );
+  }
+
+  if (solutionIds.size) {
+    queries.push(
+      payload
+        .find({
+          collection: "solution-pages",
+          where: { id: { in: Array.from(solutionIds) } },
+          limit: solutionIds.size,
+          depth: 0,
+        })
+        .then((res) => {
+          for (const doc of res.docs) {
+            maps.solutionById.set(String(doc.id), {
+              title: doc.title || "",
+              slug: cleanSlugPart(doc.slug),
+            });
+          }
+        })
+        .catch(() => undefined),
+    );
+  }
+
+  if (workIds.size) {
+    queries.push(
+      payload
+        .find({
+          collection: "work-service-pages",
+          where: { id: { in: Array.from(workIds) } },
+          limit: workIds.size,
+          depth: 0,
+        })
+        .then((res) => {
+          for (const doc of res.docs) {
+            maps.workById.set(String(doc.id), {
+              title: doc.title || "",
+              slug: cleanSlugPart(doc.slug),
+            });
+          }
+        })
+        .catch(() => undefined),
+    );
+  }
+
+  await Promise.all(queries);
+  return maps;
+}
+
+function resolveFooterLinks(
+  rows: FooterListRow[] | null | undefined,
+  maps: FooterBatchMaps,
   columnKey?: string,
-): Promise<FooterLink[] | null> {
+): FooterLink[] | null {
   if (!rows?.length) return null;
   const links: FooterLink[] = [];
 
@@ -893,86 +1082,30 @@ async function resolveFooterLinks(
     let linkedSolution = resolvePageSlug(row?.solutionPage);
     let linkedWork = resolvePageSlug(row?.workServicePage);
 
-    // If relationships are unpopulated IDs or objects without slug, fetch them directly
     if (!linkedIndustry && row?.industryPage) {
       const id = extractRelationId(row.industryPage);
-      if (id !== null) {
-        try {
-          const doc = await payload.findByID({
-            collection: "industry-pages",
-            id,
-            depth: 0,
-          });
-          if (doc) linkedIndustry = { title: doc.title || "", slug: cleanSlugPart(doc.slug) };
-        } catch {}
-      }
+      if (id !== null) linkedIndustry = maps.industryById.get(String(id)) ?? null;
     }
-
     if (!linkedService && row?.servicePage) {
       const id = extractRelationId(row.servicePage);
-      if (id !== null) {
-        try {
-          const doc = await payload.findByID({
-            collection: "service-pages",
-            id,
-            depth: 0,
-          });
-          if (doc) linkedService = { title: doc.title || "", slug: cleanSlugPart(doc.slug) };
-        } catch {}
-      }
+      if (id !== null) linkedService = maps.serviceById.get(String(id)) ?? null;
     }
-
     if (!linkedSolution && row?.solutionPage) {
       const id = extractRelationId(row.solutionPage);
-      if (id !== null) {
-        try {
-          const doc = await payload.findByID({
-            collection: "solution-pages",
-            id,
-            depth: 0,
-          });
-          if (doc) linkedSolution = { title: doc.title || "", slug: cleanSlugPart(doc.slug) };
-        } catch {}
-      }
+      if (id !== null) linkedSolution = maps.solutionById.get(String(id)) ?? null;
     }
-
     if (!linkedWork && row?.workServicePage) {
       const id = extractRelationId(row.workServicePage);
-      if (id !== null) {
-        try {
-          const doc = await payload.findByID({
-            collection: "work-service-pages",
-            id,
-            depth: 0,
-          });
-          if (doc) linkedWork = { title: doc.title || "", slug: cleanSlugPart(doc.slug) };
-        } catch {}
-      }
+      if (id !== null) linkedWork = maps.workById.get(String(id)) ?? null;
     }
 
     // Auto-match by title/slug if relation wasn't explicitly linked in CMS
     if (!linkedIndustry && columnKey === "industries" && row?.label?.trim()) {
       const slugCandidate = slugifyLabel(row.label);
-      try {
-        const found = await payload.find({
-          collection: "industry-pages",
-          where: {
-            or: [
-              { slug: { equals: slugCandidate } },
-              { slug: { equals: `/${slugCandidate}` } },
-              { title: { equals: row.label.trim() } },
-            ],
-          },
-          limit: 1,
-          depth: 0,
-        });
-        if (found.docs.length > 0 && found.docs[0]) {
-          linkedIndustry = {
-            title: found.docs[0].title || "",
-            slug: cleanSlugPart(found.docs[0].slug),
-          };
-        }
-      } catch {}
+      linkedIndustry =
+        maps.industryByKey.get(slugCandidate.toLowerCase()) ||
+        maps.industryByKey.get(row.label.trim().toLowerCase()) ||
+        null;
     }
 
     const industrySlug = cleanSlugPart(linkedIndustry?.slug);
@@ -1017,53 +1150,111 @@ async function resolveFooterLinks(
   return links.length ? links : null;
 }
 
-export const getFooter = cache(async (): Promise<FooterContent> => {
-  const fallback: FooterContent = {
-    columns: fallbackFooterColumns,
-    aiLinks: fallbackAiLinks,
-  };
-  const payload = await getPayloadClient();
-  if (!payload) return fallback;
+const fetchFooter = cmsCache(
+  async (): Promise<FooterContent> => {
+    const fallback: FooterContent = {
+      columns: fallbackFooterColumns,
+      aiLinks: fallbackAiLinks,
+    };
+    const payload = await getPayloadClient();
+    if (!payload) return fallback;
 
-  try {
-    const global = (await payload.findGlobal({
-      slug: "site-footer",
-      depth: 1,
-    })) as Partial<Record<(typeof FOOTER_LISTS)[keyof typeof FOOTER_LISTS], FooterListRow[] | null>>;
+    try {
+      const global = (await payload.findGlobal({
+        slug: "site-footer",
+        depth: 1,
+      })) as Partial<Record<(typeof FOOTER_LISTS)[keyof typeof FOOTER_LISTS], FooterListRow[] | null>>;
 
-    const columns = await Promise.all(
-      fallbackFooterColumns.map(async (column) => {
+      const maps = await preloadFooterBatchMaps(payload, global);
+      const columns = fallbackFooterColumns.map((column) => {
         const key = FOOTER_LISTS[column.title as keyof typeof FOOTER_LISTS];
         if (!key) return column;
-        const links = await resolveFooterLinks(global[key], payload, key);
+        const links = resolveFooterLinks(global[key], maps, key);
         const resolvedLinks = links ?? column.links;
         return { ...column, links: resolvedLinks };
-      }),
-    );
-    return { columns, aiLinks: fallback.aiLinks };
-  } catch (error) {
-    console.warn("[cms] footer fallback", error);
-    return fallback;
-  }
-});
+      });
+      return { columns, aiLinks: fallback.aiLinks };
+    } catch (error) {
+      console.warn("[cms] footer fallback", error);
+      return fallback;
+    }
+  },
+  ["site-footer"],
+  [CMS_CACHE_TAGS.footer],
+);
 
-/** Hub sections that can optionally deep-link to one of the client's studies. */
-type LinkableSection<T> = T & { href: string | null };
+export const getFooter = cache(async () => fetchFooter());
+
+export type ClientHubTeamMember = {
+  name: string;
+  role: string;
+  photo: { src: string; alt: string };
+  href?: string | null;
+};
 
 export type ClientHubContent = {
   slug: string;
   name: string;
   navItems: ClientHubNavItem[];
-  about: typeof sevenloopAbout;
-  logoDesign: LinkableSection<typeof sevenloopLogoDesign>;
-  websiteDesign: LinkableSection<typeof sevenloopWebsiteDesign>;
-  projectBrochure: LinkableSection<typeof sevenloopProjectBrochure>;
-  brandVideo: LinkableSection<typeof sevenloopBrandVideo>;
-  behindTheScenes: typeof sevenloopBehindTheScenes;
-  caseStudy: typeof sevenloopCaseStudy;
-  partnership: typeof sevenloopPartnership;
-  transformation: typeof sevenloopTransformation;
-  projectTeam: typeof sevenloopProjectTeam;
+  about: {
+    italic: string;
+    rest: string;
+    body: string;
+    websiteHref: string;
+  };
+  logoDesign: {
+    italic: string;
+    rest: string;
+    images: { src: string; alt: string }[];
+    href: string | null;
+  };
+  websiteDesign: {
+    italic: string;
+    rest: string;
+    image: { src: string; alt: string };
+    href: string | null;
+  };
+  projectBrochure: {
+    italic: string;
+    rest: string;
+    images: { src: string; alt: string }[];
+    href: string | null;
+  };
+  brandVideo: {
+    italic: string;
+    rest: string;
+    image: { src: string; alt: string };
+    videoSrc: string | null;
+    href: string | null;
+  };
+  behindTheScenes: {
+    italic: string;
+    rest: string;
+    images: { src: string; alt: string }[];
+  };
+  caseStudy: {
+    italic: string;
+    rest: string;
+    subheading: string;
+    href: string;
+  };
+  partnership: {
+    label: string;
+    heading: string;
+    headingAccent: string;
+    paragraphs: string[];
+  };
+  transformation: {
+    heading: string;
+    subtext: string;
+    before: { src: string; alt: string };
+    after: { src: string; alt: string };
+  };
+  projectTeam: {
+    heading: string;
+    subheading: string;
+    members: ClientHubTeamMember[];
+  };
 };
 
 const fallbackClientHub: ClientHubContent = {
@@ -1201,27 +1392,29 @@ export const getClientBySlug = cache(
 );
 
 export const getClientHub = cache(
-  async (slug = "sevenloop"): Promise<ClientHubContent> => {
+  async (slug = "sevenloop"): Promise<ClientHubContent | null> => {
+    const cleanSlug = slug.replace(/^\/+|\/+$/g, "").trim();
+    const isDefault = cleanSlug === "sevenloop";
     const payload = await getPayloadClient();
-    if (!payload) return fallbackClientHub;
+    if (!payload) return isDefault ? fallbackClientHub : null;
 
     try {
       const result = await payload.find({
         collection: "clients",
-        where: { slug: { equals: slug } },
+        where: { slug: { equals: cleanSlug } },
         limit: 1,
         depth: 2,
       });
       const g = result.docs[0];
       if (!g || g.projectType !== "hub") {
-        return slug === "sevenloop" ? fallbackClientHub : fallbackClientHub;
+        return isDefault ? fallbackClientHub : null;
       }
-      if (!g.about?.body) {
-        return slug === "sevenloop" ? fallbackClientHub : fallbackClientHub;
+      if (isDefault && !g.about?.body) {
+        return fallbackClientHub;
       }
 
-      const clientSlug = String(g.slug || slug);
-      const defaultStudyHref = caseStudyPath(clientSlug, "case-study");
+      const clientSlug = String(g.slug || cleanSlug);
+      const defaultStudyHref = isDefault ? caseStudyPath(clientSlug, "case-study") : "";
 
       const navItems = (g.navItems || [])
         .map((item) => ({
@@ -1230,43 +1423,84 @@ export const getClientHub = cache(
         }))
         .filter((item) => item.id && item.label);
 
+      const fallbackNav = isDefault ? fallbackClientHub.navItems : [];
+
+      const rawMembers = g.projectTeam?.members || [];
+      const memberHrefByName = new Map<string, string>();
+      const memberHrefById = new Map<number, string>();
+      if (rawMembers.length > 0) {
+        try {
+          const teamResult = await payload.find({
+            collection: "team-members",
+            limit: 100,
+            depth: 0,
+          });
+          for (const tm of teamResult.docs) {
+            const tmSlug = typeof tm.slug === "string" ? tm.slug.trim() : "";
+            if (!tmSlug) continue;
+            if (typeof tm.id === "number") {
+              memberHrefById.set(tm.id, `/team/${tmSlug}`);
+            }
+            const tmName = typeof tm.name === "string" ? tm.name.trim().toLowerCase() : "";
+            if (tmName) {
+              memberHrefByName.set(tmName, `/team/${tmSlug}`);
+            }
+          }
+        } catch {
+          // non-fatal: keep explicit href or populated relation only
+        }
+      }
+
+      const emptyImg = { src: "", alt: "" };
+
       return {
         slug: clientSlug,
         name: String(g.name || clientSlug),
-        navItems: navItems.length ? navItems : fallbackClientHub.navItems,
+        navItems: navItems.length ? navItems : fallbackNav,
         about: {
-          italic: g.about?.italic || fallbackClientHub.about.italic,
-          rest: g.about?.rest || fallbackClientHub.about.rest,
-          body: g.about?.body || fallbackClientHub.about.body,
-          websiteHref: g.about?.websiteHref || fallbackClientHub.about.websiteHref,
+          italic: g.about?.italic || (isDefault ? fallbackClientHub.about.italic : "About"),
+          rest: g.about?.rest || (isDefault ? fallbackClientHub.about.rest : "Client"),
+          body: g.about?.body || (isDefault ? fallbackClientHub.about.body : ""),
+          websiteHref:
+            g.about?.websiteHref || (isDefault ? fallbackClientHub.about.websiteHref : ""),
         },
         logoDesign: {
-          italic: g.logoDesign?.italic || fallbackClientHub.logoDesign.italic,
-          rest: g.logoDesign?.rest || fallbackClientHub.logoDesign.rest,
-          images: images(g.logoDesign?.images, fallbackClientHub.logoDesign.images),
+          italic: g.logoDesign?.italic || (isDefault ? fallbackClientHub.logoDesign.italic : "Logo"),
+          rest: g.logoDesign?.rest || (isDefault ? fallbackClientHub.logoDesign.rest : "Design"),
+          images: images(
+            g.logoDesign?.images,
+            isDefault ? fallbackClientHub.logoDesign.images : [],
+          ),
           href: optionalStudyHref(clientSlug, g.logoDesign?.caseStudy),
         },
         websiteDesign: {
-          italic: g.websiteDesign?.italic || fallbackClientHub.websiteDesign.italic,
-          rest: g.websiteDesign?.rest || fallbackClientHub.websiteDesign.rest,
-          image: image(g.websiteDesign?.image, fallbackClientHub.websiteDesign.image),
+          italic:
+            g.websiteDesign?.italic || (isDefault ? fallbackClientHub.websiteDesign.italic : "Website"),
+          rest:
+            g.websiteDesign?.rest ||
+            (isDefault ? fallbackClientHub.websiteDesign.rest : "Design & Development"),
+          image: image(
+            g.websiteDesign?.image,
+            isDefault ? fallbackClientHub.websiteDesign.image : emptyImg,
+          ),
           href: optionalStudyHref(clientSlug, g.websiteDesign?.caseStudy),
         },
         projectBrochure: {
           italic:
-            g.projectBrochure?.italic || fallbackClientHub.projectBrochure.italic,
-          rest: g.projectBrochure?.rest || fallbackClientHub.projectBrochure.rest,
+            g.projectBrochure?.italic ||
+            (isDefault ? fallbackClientHub.projectBrochure.italic : "Brochure"),
+          rest:
+            g.projectBrochure?.rest ||
+            (isDefault ? fallbackClientHub.projectBrochure.rest : "Project"),
           images: images(
             g.projectBrochure?.images,
-            fallbackClientHub.projectBrochure.images,
+            isDefault ? fallbackClientHub.projectBrochure.images : [],
           ),
           href: optionalStudyHref(clientSlug, g.projectBrochure?.caseStudy),
         },
         brandVideo: (() => {
-          const poster = image(
-            g.brandVideo?.image,
-            fallbackClientHub.brandVideo.image,
-          );
+          const fallbackBrandImg = isDefault ? fallbackClientHub.brandVideo.image : emptyImg;
+          const poster = image(g.brandVideo?.image, fallbackBrandImg);
           const uploadedVideo = safeMediaUrl(g.brandVideo?.video);
           const imageIsVideo =
             isVideoMedia(
@@ -1277,30 +1511,35 @@ export const getClientHub = cache(
                 : null,
             ) || isVideoSrc(poster.src);
           return {
-            italic: g.brandVideo?.italic || fallbackClientHub.brandVideo.italic,
-            rest: g.brandVideo?.rest || fallbackClientHub.brandVideo.rest,
-            image: imageIsVideo ? fallbackClientHub.brandVideo.image : poster,
+            italic:
+              g.brandVideo?.italic || (isDefault ? fallbackClientHub.brandVideo.italic : "Brand"),
+            rest: g.brandVideo?.rest || (isDefault ? fallbackClientHub.brandVideo.rest : "Video"),
+            image: imageIsVideo ? fallbackBrandImg : poster,
             videoSrc:
               uploadedVideo ||
               (imageIsVideo ? poster.src : null) ||
-              fallbackClientHub.brandVideo.videoSrc,
+              (isDefault ? fallbackClientHub.brandVideo.videoSrc : null),
             href: optionalStudyHref(clientSlug, g.brandVideo?.caseStudy),
           };
         })(),
         behindTheScenes: {
           italic:
-            g.behindTheScenes?.italic || fallbackClientHub.behindTheScenes.italic,
-          rest: g.behindTheScenes?.rest || fallbackClientHub.behindTheScenes.rest,
+            g.behindTheScenes?.italic ||
+            (isDefault ? fallbackClientHub.behindTheScenes.italic : "Behind"),
+          rest:
+            g.behindTheScenes?.rest ||
+            (isDefault ? fallbackClientHub.behindTheScenes.rest : "The Scenes"),
           images: images(
             g.behindTheScenes?.images,
-            fallbackClientHub.behindTheScenes.images,
+            isDefault ? fallbackClientHub.behindTheScenes.images : [],
           ),
         },
         caseStudy: {
-          italic: g.caseStudy?.italic || fallbackClientHub.caseStudy.italic,
-          rest: g.caseStudy?.rest || fallbackClientHub.caseStudy.rest,
+          italic:
+            g.caseStudy?.italic || (isDefault ? fallbackClientHub.caseStudy.italic : "Study"),
+          rest: g.caseStudy?.rest || (isDefault ? fallbackClientHub.caseStudy.rest : "Case"),
           subheading:
-            g.caseStudy?.subheading || fallbackClientHub.caseStudy.subheading,
+            g.caseStudy?.subheading || (isDefault ? fallbackClientHub.caseStudy.subheading : ""),
           href: studyHrefFromRelation(
             clientSlug,
             g.caseStudy?.caseStudy,
@@ -1308,54 +1547,85 @@ export const getClientHub = cache(
           ),
         },
         partnership: {
-          label: g.partnership?.label || fallbackClientHub.partnership.label,
-          heading: g.partnership?.heading || fallbackClientHub.partnership.heading,
+          label:
+            g.partnership?.label || (isDefault ? fallbackClientHub.partnership.label : ""),
+          heading:
+            g.partnership?.heading || (isDefault ? fallbackClientHub.partnership.heading : ""),
           headingAccent:
             g.partnership?.headingAccent ||
-            fallbackClientHub.partnership.headingAccent,
+            (isDefault ? fallbackClientHub.partnership.headingAccent : ""),
           paragraphs: (() => {
             const next = texts(g.partnership?.paragraphs);
-            return next.length ? next : fallbackClientHub.partnership.paragraphs;
+            return next.length ? next : isDefault ? fallbackClientHub.partnership.paragraphs : [];
           })(),
         },
         transformation: {
           heading:
-            g.transformation?.heading || fallbackClientHub.transformation.heading,
+            g.transformation?.heading ||
+            (isDefault ? fallbackClientHub.transformation.heading : ""),
           subtext:
-            g.transformation?.subtext || fallbackClientHub.transformation.subtext,
+            g.transformation?.subtext ||
+            (isDefault ? fallbackClientHub.transformation.subtext : ""),
           before: image(
             g.transformation?.before,
-            fallbackClientHub.transformation.before,
+            isDefault ? fallbackClientHub.transformation.before : emptyImg,
           ),
           after: image(
             g.transformation?.after,
-            fallbackClientHub.transformation.after,
+            isDefault ? fallbackClientHub.transformation.after : emptyImg,
           ),
         },
         projectTeam: {
-          heading: g.projectTeam?.heading || fallbackClientHub.projectTeam.heading,
+          heading:
+            g.projectTeam?.heading || (isDefault ? fallbackClientHub.projectTeam.heading : ""),
           subheading:
-            g.projectTeam?.subheading || fallbackClientHub.projectTeam.subheading,
-          members: (g.projectTeam?.members || []).length
-            ? (g.projectTeam?.members || []).map((member, i) => ({
-                name:
-                  member.name || fallbackClientHub.projectTeam.members[i]?.name || "",
-                role:
-                  member.role || fallbackClientHub.projectTeam.members[i]?.role || "",
-                photo: image(
-                  member.photo,
-                  fallbackClientHub.projectTeam.members[i]?.photo || {
-                    src: "",
-                    alt: "",
-                  },
-                ),
-              }))
-            : fallbackClientHub.projectTeam.members,
+            g.projectTeam?.subheading ||
+            (isDefault ? fallbackClientHub.projectTeam.subheading : ""),
+          members: rawMembers.length
+            ? rawMembers.map((member, i) => {
+                const name =
+                  member.name || (isDefault ? fallbackClientHub.projectTeam.members[i]?.name || "" : "");
+                const typedMember = member as {
+                  member?: unknown;
+                  href?: string | null;
+                };
+                const explicitHref = typedMember.href?.trim() || "";
+                const relatedMemberSlug = relatedSlug(
+                  typedMember.member as Parameters<typeof relatedSlug>[0],
+                );
+                const idHref =
+                  typeof typedMember.member === "number"
+                    ? memberHrefById.get(typedMember.member) || ""
+                    : "";
+                const nameHref = name ? memberHrefByName.get(name.trim().toLowerCase()) || "" : "";
+                const resolvedHref =
+                  explicitHref ||
+                  (relatedMemberSlug ? `/team/${relatedMemberSlug}` : "") ||
+                  idHref ||
+                  nameHref ||
+                  null;
+
+                return {
+                  name,
+                  role:
+                    member.role ||
+                    (isDefault ? fallbackClientHub.projectTeam.members[i]?.role || "" : ""),
+                  photo: image(
+                    member.photo,
+                    (isDefault ? fallbackClientHub.projectTeam.members[i]?.photo : null) ||
+                      emptyImg,
+                  ),
+                  href: resolvedHref,
+                };
+              })
+            : isDefault
+              ? fallbackClientHub.projectTeam.members
+              : [],
         },
       };
     } catch (error) {
       console.warn("[cms] client hub fallback", error);
-      return fallbackClientHub;
+      return isDefault ? fallbackClientHub : null;
     }
   },
 );

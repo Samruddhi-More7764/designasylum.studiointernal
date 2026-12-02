@@ -19,6 +19,9 @@ const MIME_TYPES: Record<string, string> = {
   ".mp4": "video/mp4",
   ".webm": "video/webm",
   ".mov": "video/quicktime",
+  ".pdf": "application/pdf",
+  ".doc": "application/msword",
+  ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
 };
 
 type Props = {
@@ -41,7 +44,7 @@ function isInternalMediaUrl(url: string): boolean {
   return false;
 }
 
-async function serveLocalFile(filePath: string, label: string) {
+async function serveLocalFile(filePath: string) {
   const fileStat = await stat(filePath);
   const ext = path.extname(filePath).toLowerCase();
   const contentType = MIME_TYPES[ext] || "application/octet-stream";
@@ -49,7 +52,6 @@ async function serveLocalFile(filePath: string, label: string) {
   const nodeStream = createReadStream(filePath);
   const webStream = Readable.toWeb(nodeStream) as ReadableStream;
 
-  console.log(`[media-route] serving from ${label}: ${path.basename(filePath)}`);
   return new NextResponse(webStream, {
     status: 200,
     headers: {
@@ -75,11 +77,15 @@ export async function GET(request: Request, { params }: Props) {
     // Keep rawPath if decoding fails
   }
 
-  console.log(`[media-route] GET /api/media/file/${filename}`);
-
   // 1. Check local disk (for local development or seeded media files)
   const onDiskName = path.basename(filename);
-  let localFilePath = path.join(process.cwd(), "media", onDiskName);
+  const nestedSubdir = filename.startsWith("resumes/")
+    ? path.join(process.cwd(), "media", "resumes", onDiskName)
+    : null;
+  let localFilePath =
+    nestedSubdir && existsSync(nestedSubdir)
+      ? nestedSubdir
+      : path.join(process.cwd(), "media", onDiskName);
 
   if (!existsSync(localFilePath) && /-\d+\.[^.]+$/.test(onDiskName)) {
     const baseName = onDiskName.replace(/-\d+(\.[^.]+)$/, "$1");
@@ -91,18 +97,17 @@ export async function GET(request: Request, { params }: Props) {
 
   if (existsSync(localFilePath)) {
     try {
-      return await serveLocalFile(localFilePath, "local disk");
+      return await serveLocalFile(localFilePath);
     } catch {
       // Fall through to Blob resolution on stream failure
     }
   }
 
-  // 2. Resolve to Vercel Blob CDN if token is available
+  // 2. Redirect to Vercel Blob CDN if token is available (avoids proxying bytes through Node.js)
   let blobUrl = publicBlobUrl(filename);
   if (blobUrl) {
-    console.log(`[media-route] resolving blob CDN: ${blobUrl.slice(0, 80)}`);
     try {
-      let blobRes = await fetch(blobUrl, { signal: AbortSignal.timeout(5000) });
+      let blobRes = await fetch(blobUrl, { method: "HEAD", signal: AbortSignal.timeout(5000) });
 
       // If the file returned 404 and has a Payload de-duplication suffix like image-1.png or image-6.png,
       // try the base filename (image.png) in Blob storage.
@@ -110,33 +115,24 @@ export async function GET(request: Request, { params }: Props) {
         const baseFilename = filename.replace(/-\d+(\.[^.]+)$/, "$1");
         const fallbackUrl = publicBlobUrl(baseFilename);
         if (fallbackUrl) {
-          const fallbackRes = await fetch(fallbackUrl, { signal: AbortSignal.timeout(5000) });
-          if (fallbackRes.ok && fallbackRes.body) {
+          const fallbackRes = await fetch(fallbackUrl, { method: "HEAD", signal: AbortSignal.timeout(5000) });
+          if (fallbackRes.ok) {
             blobUrl = fallbackUrl;
             blobRes = fallbackRes;
           }
         }
       }
 
-      if (blobRes.ok && blobRes.body) {
-        const headers = new Headers();
-        headers.set(
-          "Content-Type",
-          blobRes.headers.get("Content-Type") ||
-            MIME_TYPES[path.extname(filename).toLowerCase()] ||
-            "application/octet-stream",
-        );
-        const len = blobRes.headers.get("Content-Length");
-        if (len) headers.set("Content-Length", len);
-        headers.set("Cache-Control", "public, max-age=31536000, immutable");
-
-        return new NextResponse(blobRes.body as ReadableStream, {
-          status: 200,
-          headers,
+      if (blobRes.ok) {
+        return NextResponse.redirect(blobUrl, {
+          status: 307,
+          headers: {
+            "Cache-Control": "public, max-age=3600, s-maxage=86400",
+          },
         });
       }
     } catch (err) {
-      console.warn(`[media-route] direct blob fetch failed for ${filename}:`, err);
+      console.warn(`[media-route] direct blob check failed for ${filename}:`, err);
     }
   }
 
@@ -161,7 +157,7 @@ export async function GET(request: Request, { params }: Props) {
           const publicFilePath = path.join(process.cwd(), "public", sourcePath.replace(/^\//, ""));
           if (existsSync(publicFilePath)) {
             try {
-              return await serveLocalFile(publicFilePath, "public asset (sourcePath)");
+              return await serveLocalFile(publicFilePath);
             } catch {
               // Fall through
             }
@@ -169,35 +165,18 @@ export async function GET(request: Request, { params }: Props) {
         }
 
         const storedUrl = doc.url;
-        // Only fetch or redirect if storedUrl is a genuine external CDN (NOT our own /api/media/file/ route).
+        // Redirect if storedUrl is a genuine external CDN (NOT our own /api/media/file/ route).
         if (
           storedUrl &&
           (storedUrl.startsWith("http://") || storedUrl.startsWith("https://")) &&
           !isInternalMediaUrl(storedUrl)
         ) {
-          console.log(`[media-route] found remote CDN URL in DB: ${storedUrl.slice(0, 80)}`);
-          try {
-            const dbRes = await fetch(storedUrl, { signal: AbortSignal.timeout(5000) });
-            if (dbRes.ok && dbRes.body) {
-              const headers = new Headers();
-              headers.set(
-                "Content-Type",
-                dbRes.headers.get("Content-Type") ||
-                  MIME_TYPES[path.extname(filename).toLowerCase()] ||
-                  "application/octet-stream",
-              );
-              const len = dbRes.headers.get("Content-Length");
-              if (len) headers.set("Content-Length", len);
-              headers.set("Cache-Control", "public, max-age=31536000, immutable");
-              return new NextResponse(dbRes.body as ReadableStream, {
-                status: 200,
-                headers,
-              });
-            }
-            return NextResponse.redirect(storedUrl, 307);
-          } catch (fetchErr) {
-            console.warn(`[media-route] remote CDN fetch failed for ${filename}:`, fetchErr);
-          }
+          return NextResponse.redirect(storedUrl, {
+            status: 307,
+            headers: {
+              "Cache-Control": "public, max-age=3600, s-maxage=86400",
+            },
+          });
         }
       }
     }

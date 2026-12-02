@@ -10,10 +10,15 @@ import { ClientHubStartProject } from "@/components/clients/06-ClientHubStartPro
 import { Services } from "@/components/sections/04-Services";
 import { Footer } from "@/components/sections/15-Footer";
 import { getClientBySlug, getFooter } from "@/cms/content";
+import { getCollectionStaticParams } from "@/cms/staticParams";
 import { caseStudyPath } from "@/cms/urls";
 import { buildMetadata } from "@/cms/seo";
 
-export const revalidate = 120;
+export const revalidate = 3600;
+
+export async function generateStaticParams() {
+  return getCollectionStaticParams("clients");
+}
 
 type Props = { params: Promise<{ slug: string }> };
 

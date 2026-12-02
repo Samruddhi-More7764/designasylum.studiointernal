@@ -10,7 +10,7 @@ import { getTeamPage, type TeamMember } from "@/cms/teamPage";
 import { teamCta } from "@/data/teamPage";
 import { buildMetadata } from "@/cms/seo";
 
-export const revalidate = 120;
+export const revalidate = 3600;
 
 export async function generateMetadata(): Promise<Metadata> {
   const page = await getTeamPage();

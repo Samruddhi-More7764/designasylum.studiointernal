@@ -6,9 +6,14 @@ import { Breadcrumbs } from "@/components/branding-agency/Breadcrumbs";
 import { StickyTableOfContents } from "@/components/branding-agency/StickyTableOfContents";
 import { getFaqDetail } from "@/cms/faqDetail";
 import { getFooter } from "@/cms/content";
+import { getCollectionStaticParams } from "@/cms/staticParams";
 import { buildMetadata } from "@/cms/seo";
 
-export const revalidate = 120;
+export const revalidate = 3600;
+
+export async function generateStaticParams() {
+  return getCollectionStaticParams("faq-details");
+}
 
 type PageProps = {
   params: Promise<{ slug: string }>;
@@ -30,10 +35,8 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 
 export default async function FaqDetailPage({ params }: PageProps) {
   const { slug } = await params;
-  const detail = await getFaqDetail(slug);
+  const [detail, footer] = await Promise.all([getFaqDetail(slug), getFooter()]);
   if (!detail) notFound();
-
-  const footer = await getFooter();
   const toc = detail.sections.map((section) => ({ id: section.id, label: section.title }));
 
   return (

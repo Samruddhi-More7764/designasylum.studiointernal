@@ -14,13 +14,15 @@ import { FAQ } from "@/components/sections/14-FAQ";
 import { SplitHeading } from "@/components/ui/SectionHeading";
 import { getFooter } from "@/cms/content";
 import { getIndustryPageBySlug } from "@/cms/industryPages";
+import { getCollectionStaticParams } from "@/cms/staticParams";
 import { buildMetadata } from "@/cms/seo";
-import {
-  manufacturingBreadcrumbs,
-  RIGHT_TO_WIN_ID,
-} from "@/data/manufacturingIndustryPage";
+import { RIGHT_TO_WIN_ID } from "@/data/manufacturingIndustryPage";
 
-export const revalidate = 120;
+export const revalidate = 3600;
+
+export async function generateStaticParams() {
+  return getCollectionStaticParams("industry-pages");
+}
 
 type Props = {
   params: Promise<{ slug: string }>;
@@ -64,7 +66,7 @@ export default async function IndustryDynamicPage({ params }: Props) {
         <ServiceResourceHero
           title={page.heroTitle}
           intro={page.heroIntro}
-          crumbs={manufacturingBreadcrumbs}
+          crumbs={[{ label: "Home", href: "/" }]}
           current={page.breadcrumbCurrent}
           imageSrc={page.heroImage}
           showActions={false}
@@ -119,7 +121,7 @@ export default async function IndustryDynamicPage({ params }: Props) {
             posts={page.relatedBlogs}
           />
         )}
-        <IndustryPager />
+        <IndustryPager currentSlug={slug} />
       </main>
       <Footer columns={footer.columns} aiLinks={footer.aiLinks} />
     </>
